@@ -1,0 +1,313 @@
+// Experimental 4 KiB page codec. No in-place disk writes until WAL is ready.
+nhập ..constants.*;
+nhập scalar.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.toán học.làm tròn xuống;
+
+hằng PAGE_SIZE = 4096;
+hằng PAGE_MAX_ID = 524286;
+hằng PAGE_HEADER = 32;
+hằng PAGE_SLOT = 8;
+
+hàm page zeros(n) {
+    a = [];
+    lặp(i = 0; i < n; i++) { thêm(a, 0); };
+    trả về a;
+};
+
+hàm page copy(a, offset, n) {
+    b = [];
+    lặp(i = 0; i < n; i++) { thêm(b, a[offset + i]); };
+    trả về b;
+};
+
+hàm page put(a, offset, b) {
+    lặp(i = 0; i < độ dài(b); i++) { a[offset + i] = b[i]; };
+};
+
+hàm page u16(a, offset) { trả về a[offset] + a[offset + 1] * 256; };
+hàm page set u16(a, offset, n) {
+    a[offset] = n % 256;
+    a[offset + 1] = làm tròn xuống(n / 256);
+};
+
+// Reflected CRC-32/ISO-HDLC with signed i32 bit operations.
+// Mask arithmetic shifts to recover logical shifts.
+hàm công khai page crc32(a, skip = -4) {
+    bảng = [];
+    lặp(i = 0; i < 256; i++) {
+        c = i;
+        lặp(j = 0; j < 8; j++) {
+            bit = c & 1;
+            c = (c >> 1) & 2147483647;
+            nếu (bit == 1) { c = c ^ -306674912; };
+        };
+        thêm(bảng,c);
+    };
+    c = -1;
+    lặp(i = 0; i < độ dài(a); i++) {
+        b = a[i];
+        nếu (loại của(b) != TYPE_INTEGER || b < 0 || b > 255) { ném ERR_PAGE_BYTE; };
+        nếu (i >= skip && i < skip + 4) { b = 0; };
+        c = ((c >> 8) & 16777215) ^ bảng[(c ^ b) & 255];
+    };
+    trả về scalar mã hóa i32(c ^ -1);
+};
+
+hàm page seal(a, offset) { page put(a,offset,page crc32(a,offset)); };
+hàm page verify(a, offset) {
+    nếu (loại của(a) != TYPE_LIST || độ dài(a) != PAGE_SIZE) { ném ERR_PAGE_SIZE; };
+    crc = page crc32(a,offset);
+    lặp(i = 0; i < 4; i++) {
+        nếu (crc[i] != a[offset+i]) { ném ERR_PAGE_CHECKSUM; };
+    };
+};
+
+hàm page check id(id, count) {
+    nếu (loại của(id) != TYPE_INTEGER || id < 0 || id >= count || id > PAGE_MAX_ID) { ném ERR_PAGE_ID; };
+};
+
+hàm công khai page superblock(count, root = 0, free = 0) {
+    nếu (loại của(count) != TYPE_INTEGER || count < 1 || count > PAGE_MAX_ID + 1) { ném ERR_PAGE_COUNT; };
+    page check id(root,count); page check id(free,count);
+    nếu (root != 0 && root == free) { ném ERR_PAGE_ROOT_FREE; };
+    a = page zeros(PAGE_SIZE);
+    page put(a,0,[86,68,66,80,65,71,69,49]);
+    page set u16(a,8,1);
+    page put(a,12,scalar mã hóa i32(PAGE_SIZE));
+    page put(a,16,scalar mã hóa i32(count));
+    page put(a,20,scalar mã hóa i32(root));
+    page put(a,24,scalar mã hóa i32(free));
+    page seal(a,36);
+    trả về a;
+};
+
+hàm công khai page read superblock(a, file size) {
+    page verify(a,36);
+    magic = [86,68,66,80,65,71,69,49];
+    lặp(i = 0; i < 8; i++) { nếu (a[i] != magic[i]) { ném ERR_PAGE_MAGIC; }; };
+    nếu (page u16(a,8) != 1 || page u16(a,10) != 0 || scalar giải mã i32(a,12) != PAGE_SIZE) { ném ERR_PAGE_VERSION; };
+    count = scalar giải mã i32(a,16);
+    root = scalar giải mã i32(a,20); free = scalar giải mã i32(a,24);
+    nếu (count < 1 || count > PAGE_MAX_ID + 1 || file size != count * PAGE_SIZE) { ném ERR_PAGE_FILE_SIZE; };
+    page check id(root,count); page check id(free,count);
+    nếu (root != 0 && root == free) { ném ERR_PAGE_ROOT_FREE; };
+    lặp(i = 40; i < PAGE_SIZE; i++) { nếu (a[i] != 0) { ném ERR_PAGE_RESERVED; }; };
+    trả về {KEY_COUNT:count,KEY_ROOT:root,KEY_STORAGE_FREE:free,KEY_STORAGE_LSN:page copy(a,28,8)};
+};
+
+hàm công khai page new slots(id, kind = 2) {
+    page check id(id,PAGE_MAX_ID+1);
+    nếu (id == 0 || (loại của(kind) != TYPE_INTEGER || kind < 1 || kind > 4)) { ném ERR_PAGE_TYPE; };
+    a = page zeros(PAGE_SIZE);
+    page put(a,0,scalar mã hóa i32(id)); a[4] = kind;
+    page set u16(a,8,PAGE_HEADER); page set u16(a,10,PAGE_SIZE);
+    page seal(a,24);
+    trả về a;
+};
+
+hàm công khai page validate slots(a,id) {
+    page verify(a,24);
+    page check id(id,PAGE_MAX_ID+1);
+    nếu (id == 0 || scalar giải mã i32(a,0) != id || (a[4] < 1 || a[4] > 4) || a[5] != 0 || scalar giải mã i32(a,28) != 0) { ném ERR_PAGE_HEADER; };
+    page check id(scalar giải mã i32(a,12),PAGE_MAX_ID+1);
+    count = page u16(a,6); lower = page u16(a,8); upper = page u16(a,10);
+    nếu (lower != PAGE_HEADER + count * PAGE_SLOT || lower > upper || upper > PAGE_SIZE) { ném ERR_PAGE_FREE_SPACE; };
+    used = page zeros(PAGE_SIZE);
+    lặp(i = 0; i < count; i++) {
+        slot = PAGE_HEADER + i * PAGE_SLOT;
+        offset = page u16(a,slot); n = page u16(a,slot+2); generation = scalar giải mã i32(a,slot+4);
+        nếu (generation < 1) { ném ERR_PAGE_GENERATION; };
+        nếu (n == 0) { nếu (offset != 0) { ném ERR_PAGE_EMPTY_SLOT; }; }
+        hoặc {
+            nếu (offset < upper || offset + n > PAGE_SIZE) { ném ERR_PAGE_PAYLOAD; };
+            lặp(j = offset; j < offset+n; j++) {
+                nếu (used[j] != 0) { ném ERR_PAGE_OVERLAP; };
+                used[j] = 1;
+            };
+        };
+    };
+    trả về count;
+};
+
+// Compact live payloads while keeping slot number and generation stable.
+hàm page compact(a,count) {
+    b = page copy(a,0,PAGE_SIZE);
+    upper = PAGE_SIZE;
+    lặp(i = page u16(a,8); i < PAGE_SIZE; i++) { b[i] = 0; };
+    lặp(i = 0; i < count; i++) {
+        slot = PAGE_HEADER + i * PAGE_SLOT;
+        n = page u16(a,slot+2);
+        nếu (n > 0) {
+            upper = upper - n;
+            page put(b,upper,page copy(a,page u16(a,slot),n));
+            page set u16(b,slot,upper);
+        };
+    };
+    page set u16(b,10,upper);
+    trả về b;
+};
+
+hàm page check record(record, limit) {
+    nếu (loại của(record) != TYPE_LIST || độ dài(record) == 0 || độ dài(record) > limit) { ném ERR_PAGE_RECORD_SIZE; };
+    lặp(i = 0; i < độ dài(record); i++) {
+        nếu (loại của(record[i]) != TYPE_INTEGER || record[i] < 0 || record[i] > 255) { ném ERR_PAGE_BYTE; };
+    };
+};
+
+hàm công khai page insert(a,id,record) {
+    count = page validate slots(a,id);
+    page check record(record,PAGE_SIZE - PAGE_HEADER - PAGE_SLOT);
+    b = page compact(a,count); lower = page u16(b,8); upper = page u16(b,10);
+    index = count; generation = 1;
+    lặp(i = 0; i < count; i++) {
+        slot = PAGE_HEADER + i * PAGE_SLOT;
+        old = scalar giải mã i32(b,slot+4);
+        nếu (page u16(b,slot+2) == 0 && old < 2147483647) { index = i; generation = old+1; thoát; };
+    };
+    nếu (index == count) { lower = lower + PAGE_SLOT; count = count + 1; };
+    nếu (upper-lower < độ dài(record)) { ném ERR_PAGE_FULL; };
+    upper = upper - độ dài(record); slot = PAGE_HEADER + index * PAGE_SLOT;
+    page put(b,upper,record); page set u16(b,slot,upper); page set u16(b,slot+2,độ dài(record));
+    page put(b,slot+4,scalar mã hóa i32(generation));
+    page set u16(b,6,count); page set u16(b,8,lower); page set u16(b,10,upper);
+    page seal(b,24);
+    trả về {KEY_STORAGE_PAGE:b,KEY_STORAGE_SLOT:index,KEY_STORAGE_GENERATION:generation};
+};
+
+hàm page live slot(a,id,index,generation) {
+    count = page validate slots(a,id);
+    nếu (loại của(index) != TYPE_INTEGER || index < 0 || index >= count) { ném ERR_PAGE_RECORD_ID; };
+    slot = PAGE_HEADER + index * PAGE_SLOT;
+    nếu (page u16(a,slot+2) == 0 || scalar giải mã i32(a,slot+4) != generation) { ném ERR_PAGE_STALE_ID; };
+    trả về slot;
+};
+
+hàm công khai page lookup(a,id,index,generation) {
+    slot = page live slot(a,id,index,generation);
+    trả về page copy(a,page u16(a,slot),page u16(a,slot+2));
+};
+
+hàm công khai page delete(a,id,index,generation) {
+    slot = page live slot(a,id,index,generation);
+    b = page copy(a,0,PAGE_SIZE);
+    page set u16(b,slot,0); page set u16(b,slot+2,0);
+    b = page compact(b,page u16(b,6));
+    page seal(b,24);
+    trả về b;
+};
+
+// Replace a record without changing its logical slot or generation.
+hàm công khai page update(a,id,index,generation,record) {
+    slot = page live slot(a,id,index,generation);
+    page check record(record,PAGE_SIZE - PAGE_HEADER - PAGE_SLOT);
+    b = page copy(a,0,PAGE_SIZE);
+    page set u16(b,slot,0); page set u16(b,slot+2,0);
+    b = page compact(b,page u16(b,6));
+    upper = page u16(b,10) - độ dài(record);
+    nếu (upper < page u16(b,8)) { ném ERR_PAGE_FULL; };
+    page put(b,upper,record);
+    page set u16(b,slot,upper); page set u16(b,slot+2,độ dài(record));
+    page set u16(b,10,upper);
+    page seal(b,24);
+    trả về b;
+};
+
+hàm công khai page scan(a,id) {
+    count = page validate slots(a,id);
+    records = [];
+    lặp(i = 0; i < count; i++) {
+        slot = PAGE_HEADER + i * PAGE_SLOT;
+        n = page u16(a,slot+2);
+        nếu (n > 0) {
+            thêm(records,{KEY_STORAGE_SLOT:i,KEY_STORAGE_GENERATION:scalar giải mã i32(a,slot+4),KEY_VALUE:page copy(a,page u16(a,slot),n)});
+        };
+    };
+    trả về records;
+};
+
+hàm công khai page link slots(a,id,next) {
+    page validate slots(a,id);
+    page check id(next,PAGE_MAX_ID+1);
+    nếu (next == id) { ném ERR_HEAP_CHAIN; };
+    b = page copy(a,0,PAGE_SIZE);
+    page put(b,12,scalar mã hóa i32(next));
+    page seal(b,24);
+    trả về b;
+};
+
+hàm công khai page new overflow(id,next,payload) {
+    page check id(id,PAGE_MAX_ID+1); page check id(next,PAGE_MAX_ID+1);
+    nếu (id == 0 || id == next) { ném ERR_PAGE_OVERFLOW; };
+    page check record(payload,PAGE_SIZE-PAGE_HEADER);
+    nếu (next != 0 && độ dài(payload) != PAGE_SIZE-PAGE_HEADER) { ném ERR_PAGE_OVERFLOW; };
+    a = page zeros(PAGE_SIZE);
+    page put(a,0,scalar mã hóa i32(id)); a[4] = 5;
+    page set u16(a,8,độ dài(payload)); page put(a,12,scalar mã hóa i32(next));
+    page put(a,PAGE_HEADER,payload); page seal(a,24);
+    trả về a;
+};
+
+hàm công khai page read overflow(a,id) {
+    page verify(a,24);
+    page check id(id,PAGE_MAX_ID+1);
+    nếu (id == 0 || scalar giải mã i32(a,0) != id || a[4] != 5 || a[5] != 0 || page u16(a,6) != 0 || page u16(a,10) != 0 || scalar giải mã i32(a,28) != 0) { ném ERR_PAGE_HEADER; };
+    next = scalar giải mã i32(a,12); page check id(next,PAGE_MAX_ID+1);
+    n = page u16(a,8);
+    nếu (id == next || n < 1 || n > PAGE_SIZE-PAGE_HEADER || (next != 0 && n != PAGE_SIZE-PAGE_HEADER)) { ném ERR_PAGE_OVERFLOW; };
+    lặp(i = PAGE_HEADER+n; i < PAGE_SIZE; i++) { nếu (a[i] != 0) { ném ERR_PAGE_RESERVED; }; };
+    trả về {KEY_NEXT:next,KEY_VALUE:page copy(a,PAGE_HEADER,n)};
+};
+
+// A free page has no payload or slot directory.
+hàm công khai page new free(id,next) {
+    page check id(id,PAGE_MAX_ID+1); page check id(next,PAGE_MAX_ID+1);
+    nếu (id == 0 || id == next) { ném ERR_PAGE_FREE_CHAIN; };
+    a = page zeros(PAGE_SIZE);
+    page put(a,0,scalar mã hóa i32(id)); a[4] = 6;
+    page put(a,12,scalar mã hóa i32(next));
+    page seal(a,24);
+    trả về a;
+};
+
+hàm công khai page read free(a,id) {
+    page verify(a,24);
+    page check id(id,PAGE_MAX_ID+1);
+    nếu (id == 0 || scalar giải mã i32(a,0) != id || a[4] != 6) { ném ERR_PAGE_FREE_CHAIN; };
+    next = scalar giải mã i32(a,12); page check id(next,PAGE_MAX_ID+1);
+    nếu (id == next) { ném ERR_PAGE_FREE_CHAIN; };
+    lặp(i = 5; i < PAGE_SIZE; i++) {
+        nếu ((i < 12 || i >= 16) && (i < 24 || i >= 28) && a[i] != 0) { ném ERR_PAGE_FREE_CHAIN; };
+    };
+    trả về next;
+};
+
+// Heap slots store either an inline row or an overflow root and total size.
+hàm công khai page inline record(record) {
+    page check record(record,PAGE_SIZE-PAGE_HEADER-PAGE_SLOT-1);
+    a = [0];
+    lặp(i = 0; i < độ dài(record); i++) { thêm(a,record[i]); };
+    trả về a;
+};
+
+hàm công khai page overflow record(root,total) {
+    page check id(root,PAGE_MAX_ID+1);
+    nếu (root == 0 || loại của(total) != TYPE_INTEGER || total <= PAGE_SIZE-PAGE_HEADER-PAGE_SLOT-1 || total > 1048576) { ném ERR_PAGE_ENVELOPE; };
+    a = page zeros(9); a[0] = 1;
+    page put(a,1,scalar mã hóa i32(root));
+    page put(a,5,scalar mã hóa i32(total));
+    trả về a;
+};
+
+hàm công khai page read record(record) {
+    page check record(record,PAGE_SIZE-PAGE_HEADER-PAGE_SLOT);
+    nếu (record[0] == 0 && độ dài(record) > 1) {
+        trả về {KEY_STORAGE_TAG:0,KEY_VALUE:page copy(record,1,độ dài(record)-1)};
+    };
+    nếu (record[0] == 1 && độ dài(record) == 9) {
+        root = scalar giải mã i32(record,1); total = scalar giải mã i32(record,5);
+        page overflow record(root,total);
+        trả về {KEY_STORAGE_TAG:1,KEY_ROOT:root,KEY_COUNT:total};
+    };
+    ném ERR_PAGE_ENVELOPE;
+};

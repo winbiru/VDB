@@ -1,0 +1,203 @@
+// Sequential immutable snapshot writer. The caller owns a private stage.
+nhập ..constants.*;
+nhập page.*;
+nhập row.*;
+nhập scalar.*;
+nhập gói.nhập xuất.bộ đệm tệp.Bộ Đệm Tệp;
+nhập gói.lõi.toán học.làm tròn xuống;
+
+lớp công khai VDB Snapshot Writer {
+    hàm công khai khởi tạo(stage path) {
+        mình.id = 1;
+        mình.pending = [];
+        mình.kind = 0;
+        mình.catalog root = 0;
+        mình.rows = 0;
+        mình.overflow = [];
+        mình.closed = sai;
+        mình.file = Bộ Đệm Tệp(stage path,STORAGE_WRITE_MODE,4096,STORAGE_FILE_OPERATION);
+        thử {
+            // Leave an invalid superblock until finish completes the file.
+            header = page superblock(1);
+            header[0] = 0;
+            mình.file.ghi các byte(header);
+        } bắt lỗi(e) {
+            mình.abort();
+            ném e;
+        };
+    };
+
+    hàm riêng tư require open() {
+        nếu (mình.closed) { ném ERR_HEAP_BUILDER_CLOSED; };
+    };
+
+    hàm công khai begin chain(kind) {
+        mình.require open();
+        nếu (mình.kind != 0 || mình.catalog root != 0 || (kind != 1 && kind != 2)) { ném ERR_HEAP_CHAIN; };
+        mình.pending = page new slots(mình.id,kind);
+        mình.kind = kind;
+        nếu (kind == 1) { mình.catalog root = mình.id; };
+        trả về mình.id;
+    };
+
+    hàm riêng tư flush page(more) {
+        total = độ dài(mình.overflow);
+        blocks = làm tròn xuống((total+4063)/4064);
+        after = mình.id + 1 + blocks;
+        nếu (after > 524287 || (more && after == 524287)) { ném ERR_PAGE_COUNT; };
+        next = 0;
+        nếu (more) { next = after; };
+        mình.file.ghi các byte(page link slots(mình.pending,mình.id,next));
+        lặp(i = 0; i < blocks; i++) {
+            id = mình.id + 1 + i;
+            next overflow = 0;
+            nếu (i+1 < blocks) { next overflow = id+1; };
+            part = [];
+            end = (i+1)*4064;
+            nếu (end > total) { end = total; };
+            lặp(j = i*4064; j < end; j++) { thêm(part,mình.overflow[j]); };
+            mình.file.ghi các byte(page new overflow(id,next overflow,part));
+        };
+        mình.id = after;
+        mình.rows = 0;
+        mình.overflow = [];
+        nếu (more) { mình.pending = page new slots(after,mình.kind); }
+        hoặc { mình.pending = []; };
+    };
+
+    hàm công khai append record(record) {
+        mình.require open();
+        nếu (mình.kind == 0) { ném ERR_HEAP_CHAIN; };
+        thử {
+            nếu (độ dài(mình.overflow) > 0) { mình.flush page(đúng); };
+            nếu (độ dài(record) > 4055) {
+                nếu (mình.rows > 0) { mình.flush page(đúng); };
+                envelope = page overflow record(mình.id+1,độ dài(record));
+                inserted = page insert(mình.pending,mình.id,envelope);
+                mình.overflow = record;
+            } hoặc {
+                envelope = page inline record(record);
+                thử { inserted = page insert(mình.pending,mình.id,envelope); }
+                bắt lỗi(e) {
+                    nếu (e != ERR_PAGE_FULL) { ném e; };
+                    mình.flush page(đúng);
+                    inserted = page insert(mình.pending,mình.id,envelope);
+                };
+            };
+            mình.pending = inserted[KEY_STORAGE_PAGE];
+            mình.rows = mình.rows+1;
+            trả về {KEY_STORAGE_PAGE:mình.id,KEY_STORAGE_SLOT:inserted[KEY_STORAGE_SLOT],KEY_STORAGE_GENERATION:inserted[KEY_STORAGE_GENERATION]};
+        } bắt lỗi(e) {
+            mình.abort();
+            ném e;
+        };
+    };
+
+    hàm công khai end chain() {
+        mình.require open();
+        nếu (mình.kind == 0) { ném ERR_HEAP_CHAIN; };
+        thử {
+            mình.flush page(sai);
+            mình.kind = 0;
+        } bắt lỗi(e) {
+            mình.abort();
+            ném e;
+        };
+    };
+
+    hàm công khai finish() {
+        mình.require open();
+        nếu (mình.kind != 0 || mình.id == 1) { ném ERR_HEAP_CHAIN; };
+        thử {
+            mình.file.dịch(0);
+            mình.file.ghi các byte(page superblock(mình.id,mình.catalog root));
+            mình.file.đóng();
+            mình.closed = đúng;
+            trả về mình.id;
+        } bắt lỗi(e) {
+            mình.abort();
+            ném e;
+        };
+    };
+
+    hàm công khai abort() {
+        nếu (!mình.closed) {
+            mình.closed = đúng;
+            thử { mình.file.đóng(); } bắt lỗi(e) {};
+        };
+        mình.pending = []; mình.overflow = [];
+    };
+};
+
+lớp công khai VDB Heap Builder {
+    hàm công khai khởi tạo(stage path,columns) {
+        mình.columns = columns;
+        mình.writer = VDB Snapshot Writer(stage path);
+        mình.writer.begin chain(2);
+    };
+
+    hàm công khai append(values) {
+        trả về mình.writer.append record(row encode(mình.columns,values));
+    };
+
+    hàm công khai finish() {
+        mình.writer.end chain();
+        trả về mình.writer.finish();
+    };
+
+    hàm công khai abort() { mình.writer.abort(); };
+};
+
+// Iterate one immutable chain, retaining only one slotted page at a time.
+lớp công khai VDB Record Cursor {
+    hàm công khai khởi tạo(reader,root,kind,limit = 0) {
+        nếu (kind != 1 && kind != 2) { ném ERR_HEAP_CHAIN; };
+        mình.reader = reader;
+        mình.kind = kind;
+        mình.limit = limit;
+        mình.next page = root;
+        mình.id = 0;
+        mình.records = [];
+        mình.position = 0;
+    };
+
+    hàm công khai next record() {
+        khi (mình.position >= độ dài(mình.records)) {
+            id = mình.next page;
+            nếu (id == 0) { trả về rỗng; };
+            nếu (mình.limit != 0) {
+                page = mình.reader.read snapshot page(id,mình.kind,mình.limit);
+                mình.records = page[KEY_ITEMS];
+                next = page[KEY_NEXT];
+            } hoặc {
+                a = mình.reader.read slots(id);
+                nếu (a[4] != mình.kind || id <= mình.id) { ném ERR_HEAP_CHAIN; };
+                next = scalar giải mã i32(a,12);
+                nếu (next != 0 && next <= id) { ném ERR_HEAP_CHAIN; };
+                mình.records = page scan(a,id);
+            };
+            mình.position = 0;
+            mình.id = id;
+            mình.next page = next;
+        };
+        entry = mình.records[mình.position];
+        values = entry[KEY_VALUE];
+        nếu (mình.limit == 0) { values = mình.reader.read envelope(values); };
+        mình.position = mình.position+1;
+        trả về {KEY_STORAGE_PAGE:mình.id,KEY_STORAGE_SLOT:entry[KEY_STORAGE_SLOT],KEY_STORAGE_GENERATION:entry[KEY_STORAGE_GENERATION],KEY_VALUE:values};
+    };
+};
+
+lớp công khai VDB Heap Cursor {
+    hàm công khai khởi tạo(reader,columns,root = 1) {
+        mình.columns = columns;
+        mình.cursor = VDB Record Cursor(reader,root,2);
+    };
+
+    hàm công khai next row() {
+        entry = mình.cursor.next record();
+        nếu (entry == rỗng) { trả về rỗng; };
+        entry[KEY_VALUE] = row decode(mình.columns,entry[KEY_VALUE]);
+        trả về entry;
+    };
+};

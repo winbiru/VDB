@@ -5,6 +5,19 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 usage() {
     printf 'Usage: vdb [--db FILE] [--existing | --new] [--validate] [--guard-writes] [--timing] [-e SQL | -f FILE]\n       vdb [--db FILE] < script.sql\n       vdb --db FILE --backup DESTINATION\n       vdb --db NEW_FILE --restore BACKUP\n       vdb studio [--db FILE] [--port PORT] [--desktop | --browser | --no-open]\n       vdb server [--db FILE] [--port PORT] [--client-timeout-ms 1000..300000] [--tls-cert PEM --tls-key SEED | --allow-insecure-listen]\n'
 }
+# Recognize binary snapshot headers before handing a catalog to the JSON engine.
+# Hex encoding avoids putting arbitrary file bytes into shell variables.
+reject_binary_catalog() {
+    header=$(od -An -tx1 -N12 "$1" | tr -d '[:space:]')
+    case "$header" in
+        564442504147453101000000)
+            echo 'VDB: snapshot binary v1.0 chưa được hỗ trợ bởi engine SQL/backup/restore hiện tại' >&2
+            exit 1 ;;
+        56444250414745*)
+            echo 'VDB: phiên bản hoặc header snapshot binary không được hỗ trợ' >&2
+            exit 1 ;;
+    esac
+}
 data_dir="$root/data"
 native_app="$root/build/VDB Studio.app/Contents/MacOS/vdb-studio-macos"
 bundled=0
@@ -73,7 +86,13 @@ if [ "${1:-}" = server ]; then
     "$root/vdb" --db "$db" --existing --validate -e 'SHOW DATABASES;' >/dev/null
     dbdir=$(CDPATH= cd -- "$(dirname -- "$db")" && pwd -P)
     db="$dbdir/$(basename -- "$db")"
-    token=${VDB_SERVER_TOKEN:-$(openssl rand -hex 32)}
+    generated_token=0
+    if [ -n "${VDB_SERVER_TOKEN:-}" ]; then
+        token=$VDB_SERVER_TOKEN
+    else
+        token=$(openssl rand -hex 32)
+        generated_token=1
+    fi
     [ "${#token}" -ge 32 ] || { echo 'VDB_SERVER_TOKEN phải có ít nhất 32 ký tự.' >&2; exit 2; }
     if [ -n "$tls_cert" ]; then
         echo 'VDB server: TLS 1.3 native V++.' >&2
@@ -81,7 +100,9 @@ if [ "${1:-}" = server ]; then
         echo 'VDB server: TCP chưa mã hóa, chỉ dùng trong môi trường thử nghiệm cô lập.' >&2
     fi
     export VDB_SERVER_TLS_CERT="$tls_cert" VDB_SERVER_TLS_KEY="$tls_key"
-    echo "VDB server: token=$token" >&2
+    if [ "$generated_token" -eq 1 ]; then
+        echo "VDB server: token=$token" >&2
+    fi
     export VDB_SERVER_TOKEN="$token" VDB_SERVER_CLI="$root/vdb" VDB_SERVER_DB="$db" VDB_SERVER_PORT="$port" VDB_SERVER_CLIENT_TIMEOUT_MS="$client_timeout" VDB_SERVER_TX="$root/server/transaction.sh"
     exec "$root/build/vdb-server"
 fi
@@ -111,7 +132,7 @@ if [ "${1:-}" = studio ]; then
             echo 'VDB Studio desktop hiện yêu cầu macOS Apple Silicon. Dùng --browser.' >&2
             exit 2
         fi
-        if [ "$bundled" -eq 0 ]; then make -C "$root" studio-macos >&2; fi
+        if [ "$bundled" -eq 0 ]; then make -C "$root" studio-desktop >&2; fi
     fi
     if [ "$bundled" -eq 0 ]; then
         make -C "$root" all build/vdb-studio >&2
@@ -259,6 +280,7 @@ if [ -f "$db" ] && [ -n "$(find "$db" -links +1 -print)" ]; then
     echo 'VDB: catalog có liên kết cứng; hãy dùng một bản sao độc lập' >&2
     exit 1
 fi
+if [ -f "$db" ]; then reject_binary_catalog "$db"; fi
 work=$(mktemp -d "$dir/.vdb.XXXXXXXX")
 case "$mode" in
     sql) printf '%s\n' "$sql" > "$work/input.sql" ;;
@@ -291,6 +313,7 @@ case "$mode" in
             echo 'VDB: bản sao lưu phải là tệp thường độc lập' >&2; exit 1
         fi
         cp -- "$sql" "$work/backup.json"
+        reject_binary_catalog "$work/backup.json"
         existing="$work/backup.json" ;;
 esac
 if ! VDB_CHECK_CATALOG="$check_catalog" VDB_TIMING="$timing" VDB_VALIDATE="$validate" VDB_GUARD_WRITES="$guard_writes" VDB_SQL="$work/input.sql" VDB_DATA="$existing" VDB_STAGE="$work/catalog.json" VDB_STATUS="$work/status" "$root/build/vdb-engine" > "$work/output"; then

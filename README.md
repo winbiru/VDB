@@ -89,6 +89,18 @@ make VPP="$(command -v vpp)"
 ./vdb studio --db data/demo.json
 ```
 
+### Snapshot binary offline (thử nghiệm từ mã nguồn)
+
+```sh
+python3 distribution/migrate-binary.py source.json destination.vdb
+python3 distribution/migrate-binary.py --verify destination.vdb
+python3 distribution/migrate-binary.py --backup destination.vdb backup.vdb
+python3 distribution/migrate-binary.py --copy backup.vdb recovered.vdb
+python3 distribution/migrate-binary.py --restore recovered.vdb restored.json
+```
+
+Công cụ chuyển đổi hai chiều JSON v1 và snapshot binary, kiểm tra toàn vẹn, sao lưu và khôi phục bản sao binary offline. Khôi phục JSON tái tạo index và kiểm tra constraint; file đích chỉ được công bố sau khi xác minh, không ghi đè file có sẵn. Engine SQL hiện vẫn mở catalog JSON. Chỉ dùng trên bản sao thử nghiệm; chưa hỗ trợ cập nhật binary tại chỗ, WAL và durability. Xem [đặc tả storage](docs/STORAGE_FORMAT.md).
+
 ### VDB TCP Server (thử nghiệm)
 
 Biên dịch server từ mã V++ và khởi chạy với một catalog riêng trong môi trường phát triển cô lập.
@@ -233,4 +245,4 @@ make benchmark-joins
 
 VDB hiện ở giai đoạn MVP, chạy cục bộ với catalog JSON có phiên bản định dạng. Lộ trình tiếp theo gồm lưu trữ theo trang, buffer pool, WAL, phục hồi sau sự cố, MVCC và mô hình client/server có xác thực, phân quyền. Phiên bản hiện tại dành cho thử nghiệm và phát triển, chưa sẵn sàng cho production.
 
-Theo dõi tiến độ tại [Checklist phát triển VDB](studio/CHECKLIST.md).
+Theo dõi lộ trình toàn hệ sinh thái tại [Checklist phát triển VDB](docs/ROADMAP.md) và tiến độ giao diện, lịch sử nghiệm thu tại [Checklist VDB Studio](studio/CHECKLIST.md).

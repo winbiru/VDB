@@ -1,0 +1,93 @@
+// Versioned object records for the experimental binary catalog.
+// Object identity is supplied by the caller and is independent of page IDs.
+nhập ..constants.*;
+nhập scalar.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.bộ sưu tập.từ điển.khóa từ điển;
+nhập gói.bộ sưu tập.từ điển.có khóa;
+
+hàm metadata append(bytes,part) {
+    nếu (độ dài(part) > 1048576 - độ dài(bytes)) { ném ERR_STORAGE_METADATA_LIMIT; };
+    lặp(i = 0; i < độ dài(part); i++) { thêm(bytes,part[i]); };
+};
+
+// Scalar tags 0..4 are shared with rows; 5 is list, 6 is string-key map.
+hàm metadata encode value(bytes,value,depth) {
+    nếu (depth > 32) { ném ERR_STORAGE_METADATA_LIMIT; };
+    kind = loại của(value);
+    nếu (value == rỗng) { metadata append(bytes,[0]); }
+    hoặc nếu (kind == TYPE_INTEGER) { metadata append(bytes,scalar mã hóa(1,value)); }
+    hoặc nếu (kind == TYPE_REAL) { metadata append(bytes,scalar mã hóa(2,value)); }
+    hoặc nếu (kind == TYPE_BOOLEAN) { metadata append(bytes,scalar mã hóa(3,value)); }
+    hoặc nếu (kind == TYPE_STRING) { metadata append(bytes,scalar mã hóa(4,value)); }
+    hoặc nếu (kind == TYPE_LIST) {
+        metadata append(bytes,[5]);
+        metadata append(bytes,scalar mã hóa i32(độ dài(value)));
+        lặp(i = 0; i < độ dài(value); i++) { metadata encode value(bytes,value[i],depth+1); };
+    } hoặc nếu (kind == TYPE_DICTIONARY) {
+        keys = khóa từ điển(value);
+        metadata append(bytes,[6]);
+        metadata append(bytes,scalar mã hóa i32(độ dài(keys)));
+        lặp(i = 0; i < độ dài(keys); i++) {
+            metadata append(bytes,scalar mã hóa(4,keys[i]));
+            metadata encode value(bytes,value[keys[i]],depth+1);
+        };
+    } hoặc { ném ERR_STORAGE_METADATA; };
+};
+
+hàm metadata decode value(bytes,pos,depth) {
+    nếu (depth > 32 || pos >= độ dài(bytes)) { ném ERR_STORAGE_METADATA_LIMIT; };
+    tag = bytes[pos];
+    nếu (loại của(tag) != TYPE_INTEGER) { ném ERR_STORAGE_METADATA; };
+    nếu (tag != 5 && tag != 6) { trả về scalar giải mã(bytes,pos); };
+    count = scalar giải mã i32(bytes,pos+1);
+    pos = pos+5;
+    // Every list element uses at least one byte, every map entry at least six.
+    minimum = 1;
+    nếu (tag == 6) { minimum = 6; };
+    nếu (count < 0 || count > (độ dài(bytes)-pos)/minimum) { ném ERR_STORAGE_METADATA; };
+    value = [];
+    nếu (tag == 6) { value = {}; };
+    lặp(i = 0; i < count; i++) {
+        nếu (tag == 6) {
+            key = scalar giải mã(bytes,pos);
+            nếu (key[KEY_STORAGE_TAG] != 4) { ném ERR_STORAGE_METADATA; };
+            nếu (có khóa(value,key[KEY_VALUE])) { ném ERR_STORAGE_METADATA; };
+            pos = key[KEY_NEXT];
+        };
+        item = metadata decode value(bytes,pos,depth+1);
+        pos = item[KEY_NEXT];
+        nếu (tag == 5) { thêm(value,item[KEY_VALUE]); }
+        hoặc { value[key[KEY_VALUE]] = item[KEY_VALUE]; };
+    };
+    trả về {KEY_STORAGE_TAG:tag,KEY_VALUE:value,KEY_NEXT:pos};
+};
+
+hàm metadata validate identity(kind,id,parent) {
+    nếu (loại của(kind) != TYPE_INTEGER || loại của(id) != TYPE_INTEGER || loại của(parent) != TYPE_INTEGER) { ném ERR_STORAGE_METADATA; };
+    nếu (kind < 1 || kind > 6 || id < 1 || parent < 0 || id == parent) { ném ERR_STORAGE_METADATA; };
+    nếu ((kind == 1 && parent != 0) || (kind != 1 && parent == 0)) { ném ERR_STORAGE_METADATA; };
+};
+
+// Header: version, object kind, i32 object ID, i32 parent ID, map body.
+hàm công khai metadata encode(kind,id,parent,value) {
+    metadata validate identity(kind,id,parent);
+    nếu (loại của(value) != TYPE_DICTIONARY) { ném ERR_STORAGE_METADATA; };
+    bytes = [1,kind];
+    metadata append(bytes,scalar mã hóa i32(id));
+    metadata append(bytes,scalar mã hóa i32(parent));
+    metadata encode value(bytes,value,0);
+    trả về bytes;
+};
+
+hàm công khai metadata decode(bytes) {
+    nếu (loại của(bytes) != TYPE_LIST || độ dài(bytes) < 15 || độ dài(bytes) > 1048576) { ném ERR_STORAGE_METADATA_LIMIT; };
+    nếu (loại của(bytes[0]) != TYPE_INTEGER || bytes[0] != 1) { ném ERR_STORAGE_METADATA; };
+    kind = bytes[1];
+    id = scalar giải mã i32(bytes,2);
+    parent = scalar giải mã i32(bytes,6);
+    metadata validate identity(kind,id,parent);
+    decoded = metadata decode value(bytes,10,0);
+    nếu (decoded[KEY_STORAGE_TAG] != 6 || decoded[KEY_NEXT] != độ dài(bytes)) { ném ERR_STORAGE_METADATA; };
+    trả về {KEY_VERSION:1,KEY_KIND:kind,KEY_STORAGE_OBJECT_ID:id,KEY_STORAGE_PARENT_ID:parent,KEY_VALUE:decoded[KEY_VALUE]};
+};

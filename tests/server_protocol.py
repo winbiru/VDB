@@ -315,6 +315,7 @@ def native_tls_endpoint(catalog, directory):
             else:
                 raise AssertionError(f"Native TLS server startup timeout: {logfile.read_text()}")
             yield port, str(ca)
+            assert TOKEN not in logfile.read_text(), "Configured token leaked to TLS server log"
         except Exception:
             print(logfile.read_text(), file=sys.stderr)
             raise
@@ -723,6 +724,7 @@ def integration():
                 with VDBClient(port=port, token=TOKEN) as client:
                     assert client.ping() is True
                     assert client.query("SHOW DATABASES;")
+                assert TOKEN not in logfile.read_text(), "Configured token leaked to server log"
                 print("VDB server protocol TCP integration: PASS")
             finally:
                 proc.terminate()

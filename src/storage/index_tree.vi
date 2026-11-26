@@ -1,0 +1,176 @@
+// Offline immutable index file; the caller owns the private staging path.
+nhập ..constants.*;
+nhập page.*;
+nhập index_page.*;
+nhập row.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập page_file.VDB Page Reader;
+nhập gói.nhập xuất.bộ đệm tệp.Bộ Đệm Tệp;
+
+hàm index check schema(columns) {
+    nếu (loại của(columns) != TYPE_LIST || độ dài(columns) < 1 || độ dài(columns) > 65535) { ném ERR_STORAGE_INDEX; };
+    lặp(i = 0; i < độ dài(columns); i++) {
+        kind = columns[i][KEY_TYPE];
+        nếu (kind != SQL_INT && kind != SQL_INTEGER && kind != SQL_REAL && kind != SQL_BOOLEAN && kind != SQL_TEXT && kind != SQL_VARCHAR) { ném ERR_STORAGE_INDEX; };
+    };
+};
+
+hàm index normalize prefix(columns,prefix) {
+    nếu (loại của(prefix) != TYPE_LIST || độ dài(prefix) > độ dài(columns)) { ném ERR_STORAGE_INDEX; };
+    nếu (độ dài(prefix) == 0) { trả về []; };
+    schema = [];
+    lặp(i = 0; i < độ dài(prefix); i++) { thêm(schema,columns[i]); };
+    trả về row decode(schema,row encode(schema,prefix));
+};
+
+// Entries must be sorted by key then RID. Limit entry size so every
+// internal level can combine at least two children on one page.
+hàm index write level(file,columns,entries,kind,start,unique) {
+    parents = []; id = start; pos = 0;
+    khi (pos < độ dài(entries)) {
+        group = []; used = 32;
+        khi (pos < độ dài(entries)) {
+            entry = entries[pos];
+            bytes = index encode entry(columns,entry,kind);
+            nếu (độ dài(bytes) > 2024) { ném ERR_STORAGE_INDEX; };
+            size = độ dài(bytes)+8;
+            nếu (used+size > 4096) { thoát; };
+            thêm(group,entry); used = used+size; pos++;
+        };
+        next = 0;
+        nếu (kind == 4 && pos < độ dài(entries)) { next = id+1; };
+        file.ghi các byte(index new page(id,kind,columns,group,next,unique));
+        thêm(parents,{KEY_KEY:group[độ dài(group)-1][KEY_KEY],KEY_STORAGE_PAGE:id});
+        id++;
+    };
+    trả về {KEY_ITEMS:parents,KEY_NEXT:id};
+};
+
+hàm công khai index build file(stage path,columns,entries,unique = sai) {
+    index check schema(columns);
+    nếu (loại của(entries) != TYPE_LIST) { ném ERR_STORAGE_INDEX; };
+    // Normalize each key through its schema before checking global order.
+    normalized = [];
+    lặp(i = 0; i < độ dài(entries); i++) {
+        bytes = index encode entry(columns,entries[i],4);
+        nếu (độ dài(bytes) > 2024) { ném ERR_STORAGE_INDEX; };
+        entry = index decode entry(columns,bytes,4);
+        nếu (i > 0) { index check order(normalized[i-1],entry,4,unique); };
+        thêm(normalized,entry);
+    };
+    file = Bộ Đệm Tệp(stage path,STORAGE_WRITE_MODE,4096,STORAGE_FILE_OPERATION);
+    thử {
+        header = page superblock(1); header[0] = 0;
+        file.ghi các byte(header);
+        id = 2; root = 1; height = 1;
+        nếu (độ dài(normalized) == 0) {
+            file.ghi các byte(index new page(1,4,columns,[]));
+        } hoặc {
+            level = index write level(file,columns,normalized,4,1,unique);
+            id = level[KEY_NEXT]; parents = level[KEY_ITEMS];
+            khi (độ dài(parents) > 1) {
+                level = index write level(file,columns,parents,3,id,unique);
+                id = level[KEY_NEXT]; parents = level[KEY_ITEMS]; height++;
+            };
+            root = parents[0][KEY_STORAGE_PAGE];
+        };
+        file.dịch(0); file.ghi các byte(page superblock(id,root));
+        file.đóng();
+        trả về {KEY_ROOT:root,KEY_COUNT:id,KEY_HEIGHT:height};
+    } bắt lỗi(e) {
+        thử { file.đóng(); } bắt lỗi(close error) {};
+        ném e;
+    };
+};
+
+lớp công khai VDB Index Reader {
+    hàm công khai khởi tạo(path,columns,unique = sai,capacity = 0) {
+        index check schema(columns);
+        mình.columns = columns; mình.unique = unique;
+        mình.reader = VDB Page Reader(path,capacity);
+        thử {
+            mình.reader.validate snapshot header();
+            mình.root = mình.reader.catalog root();
+            nếu (mình.root < 1 || mình.root != mình.reader.page count()-1) { ném ERR_STORAGE_INDEX; };
+            mình.verify();
+        } bắt lỗi(e) {
+            mình.reader.close(); ném e;
+        };
+    };
+
+    hàm riêng tư read node(id) {
+        trả về index read page(mình.reader.read slots(id),id,mình.columns,mình.unique);
+    };
+
+    // Validate reachability, balanced depth, exact child maxima, leaf links
+    // and ordering/unique constraints across leaf boundaries.
+    hàm riêng tư verify node(id,depth) {
+        nếu (depth > 32 || id < 1 || id > mình.root || mình.seen[id]) { ném ERR_STORAGE_INDEX; };
+        seen = mình.seen; seen[id] = đúng; mình.seen = seen;
+        mình.visited = mình.visited+1;
+        node = mình.read node(id); entries = node[KEY_ITEMS];
+        n = độ dài(entries);
+        nếu (node[KEY_TYPE] == 4) {
+            nếu (mình.leaf depth == 0) { mình.leaf depth = depth; };
+            nếu (depth != mình.leaf depth || id != mình.expected leaf || (n == 0 && id != mình.root)) { ném ERR_STORAGE_INDEX; };
+            nếu (n > 0) {
+                nếu (mình.previous != rỗng) { index check order(mình.previous,entries[0],4,mình.unique); };
+                mình.previous = entries[n-1];
+            };
+            mình.expected leaf = node[KEY_NEXT];
+            nếu (mình.expected leaf != 0 && mình.expected leaf != id+1) { ném ERR_STORAGE_INDEX; };
+            mình.rows = mình.rows+n;
+        } hoặc {
+            nếu (id == mình.root && n < 2) { ném ERR_STORAGE_INDEX; };
+            lặp(i = 0; i < n; i++) {
+                child = entries[i][KEY_STORAGE_PAGE];
+                nếu (child >= id) { ném ERR_STORAGE_INDEX; };
+                maximum = mình.verify node(child,depth+1);
+                nếu (maximum == rỗng || index compare key(maximum,entries[i][KEY_KEY]) != 0) { ném ERR_STORAGE_INDEX; };
+            };
+        };
+        nếu (n == 0) { trả về rỗng; };
+        trả về entries[n-1][KEY_KEY];
+    };
+
+    hàm công khai verify() {
+        mình.seen = [];
+        lặp(i = 0; i <= mình.root; i++) { thêm(mình.seen,sai); };
+        mình.visited = 0; mình.rows = 0; mình.previous = rỗng;
+        mình.leaf depth = 0; mình.expected leaf = 1;
+        mình.verify node(mình.root,1);
+        nếu (mình.visited != mình.root || mình.expected leaf != 0) { ném ERR_STORAGE_INDEX; };
+        mình.seen = []; mình.previous = rỗng;
+        trả về {KEY_COUNT:mình.rows,KEY_HEIGHT:mình.leaf depth};
+    };
+
+    // Empty bounds are unbounded. Nonempty bounds are key prefixes.
+    hàm công khai range(lower,upper,lower exclusive = sai,upper exclusive = sai) {
+        lower = index normalize prefix(mình.columns,lower);
+        upper = index normalize prefix(mình.columns,upper);
+        id = mình.root; node = mình.read node(id);
+        khi (node[KEY_TYPE] == 3) {
+            entries = node[KEY_ITEMS]; pos = 0;
+            nếu (độ dài(lower) > 0) { pos = index lower bound(entries,lower,lower exclusive); };
+            nếu (pos == độ dài(entries)) { trả về []; };
+            id = entries[pos][KEY_STORAGE_PAGE]; node = mình.read node(id);
+        };
+        result = []; pos = 0;
+        nếu (độ dài(lower) > 0) { pos = index lower bound(node[KEY_ITEMS],lower,lower exclusive); };
+        khi (đúng) {
+            entries = node[KEY_ITEMS];
+            lặp(i = pos; i < độ dài(entries); i++) {
+                nếu (độ dài(upper) > 0) {
+                    cmp = index compare key(entries[i][KEY_KEY],upper);
+                    nếu (cmp > 0 || (cmp == 0 && upper exclusive)) { trả về result; };
+                };
+                thêm(result,entries[i]);
+            };
+            id = node[KEY_NEXT];
+            nếu (id == 0) { trả về result; };
+            node = mình.read node(id); pos = 0;
+        };
+    };
+
+    hàm công khai close() { mình.reader.close(); };
+};

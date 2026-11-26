@@ -1,0 +1,104 @@
+// Binary storage v1 scalar codec (docs/STORAGE_FORMAT.md).
+nhập ..constants.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.toán học.làm tròn xuống;
+nhập gói.lõi.bảng mã.mã hóa bảng mã;
+nhập gói.lõi.bảng mã.giải mã bảng mã;
+
+hàm công khai scalar mã hóa i32(v) {
+    nếu (loại của(v) != TYPE_INTEGER) { ném ERR_SCALAR_INT; };
+    kết quả = [];
+    lặp(i = 0; i < 4; i++) {
+        b = v % 256;
+        nếu (b < 0) { b = b + 256; };
+        thêm(kết quả, b);
+        // Removing the unsigned low byte yields an exact multiple of 256,
+        // including for negative values and INT_MIN.
+        v = làm tròn xuống((v - b) / 256);
+    };
+    trả về kết quả;
+};
+
+hàm scalar kiểm byte(bytes, bắt đầu, n) {
+    nếu (loại của(bytes) != TYPE_LIST || loại của(bắt đầu) != TYPE_INTEGER ||
+        loại của(n) != TYPE_INTEGER || bắt đầu < 0 || n < 0 ||
+        bắt đầu > độ dài(bytes) || n > độ dài(bytes) - bắt đầu) {
+        ném ERR_SCALAR_TRUNCATED;
+    };
+    lặp(i = bắt đầu; i < bắt đầu + n; i++) {
+        nếu (loại của(bytes[i]) != TYPE_INTEGER || bytes[i] < 0 || bytes[i] > 255) {
+            ném ERR_SCALAR_BYTE;
+        };
+    };
+};
+
+hàm công khai scalar giải mã i32(bytes, bắt đầu) {
+    scalar kiểm byte(bytes, bắt đầu, 4);
+    v = bytes[bắt đầu + 3];
+    nếu (v >= 128) { v = v - 256; };
+    lặp(i = 2; i >= 0; i--) { v = v * 256 + bytes[bắt đầu + i]; };
+    trả về v;
+};
+
+hàm scalar nối(đích, nguồn) {
+    lặp(i = 0; i < độ dài(nguồn); i++) { thêm(đích, nguồn[i]); };
+};
+
+hàm scalar kiểm real(bits) {
+    nếu (bits[7] % 128 == 127 && bits[6] >= 240) {
+        ném ERR_SCALAR_REAL;
+    };
+};
+
+// Explicit tag allows schema-directed BOOLEAN and REAL normalization.
+hàm công khai scalar mã hóa(tag, v) {
+    nếu (loại của(tag) != TYPE_INTEGER) { ném ERR_SCALAR_TAG; };
+    nếu (tag == 0 && v == rỗng) { trả về [0]; };
+    nếu (tag == 1) {
+        kết quả = [1]; scalar nối(kết quả, scalar mã hóa i32(v)); trả về kết quả;
+    };
+    nếu (tag == 2 && (loại của(v) == TYPE_REAL || loại của(v) == TYPE_INTEGER)) {
+        nếu (loại của(v) == TYPE_INTEGER) { v = v + 0.0; };
+        bits = bit số thực máy ảo(v);
+        scalar kiểm real(bits);
+        kết quả = [2]; scalar nối(kết quả, bits); trả về kết quả;
+    };
+    nếu (tag == 3 && (loại của(v) == TYPE_BOOLEAN || loại của(v) == TYPE_INTEGER) && (v == 0 || v == 1)) {
+        nếu (v) { trả về [3, 1]; }; trả về [3, 0];
+    };
+    nếu (tag == 4 && loại của(v) == TYPE_STRING) {
+        payload = mã hóa bảng mã(v, STORAGE_UTF8);
+        nếu (độ dài(payload) > 1048576) { ném ERR_SCALAR_TEXT_LIMIT; };
+        kết quả = [4]; scalar nối(kết quả, scalar mã hóa i32(độ dài(payload)));
+        scalar nối(kết quả, payload); trả về kết quả;
+    };
+    ném ERR_SCALAR_TYPE;
+};
+
+hàm công khai scalar giải mã(bytes, bắt đầu = 0) {
+    scalar kiểm byte(bytes, bắt đầu, 1);
+    tag = bytes[bắt đầu];
+    vị trí = bắt đầu + 1;
+    v = rỗng;
+    nếu (tag == 1) {
+        v = scalar giải mã i32(bytes, vị trí); vị trí = vị trí + 4;
+    } hoặc nếu (tag == 2) {
+        scalar kiểm byte(bytes, vị trí, 8);
+        bits = [];
+        lặp(i = 0; i < 8; i++) { thêm(bits, bytes[vị trí + i]); };
+        scalar kiểm real(bits);
+        v = số thực từ bit máy ảo(bits); vị trí = vị trí + 8;
+    } hoặc nếu (tag == 3) {
+        scalar kiểm byte(bytes, vị trí, 1);
+        nếu (bytes[vị trí] > 1) { ném ERR_SCALAR_BOOLEAN; };
+        v = bytes[vị trí] == 1; vị trí = vị trí + 1;
+    } hoặc nếu (tag == 4) {
+        n = scalar giải mã i32(bytes, vị trí); vị trí = vị trí + 4;
+        nếu (n < 0 || n > 1048576) { ném ERR_SCALAR_TEXT_LENGTH; };
+        scalar kiểm byte(bytes, vị trí, n);
+        payload = [];
+        lặp(i = 0; i < n; i++) { thêm(payload, bytes[vị trí + i]); };
+        v = giải mã bảng mã(payload, STORAGE_UTF8); vị trí = vị trí + n;
+    } hoặc nếu (tag != 0) { ném ERR_SCALAR_TAG; };
+    trả về {KEY_STORAGE_TAG: tag, KEY_VALUE: v, KEY_NEXT: vị trí};
+};

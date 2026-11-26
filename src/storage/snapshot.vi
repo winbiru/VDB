@@ -1,0 +1,213 @@
+// Offline binary snapshot of a validated JSON v1 catalog.
+nhập ..constants.*;
+nhập ..command.common.danh sách view;
+nhập ..command.index.danh sách index;
+nhập ..command.foreign.danh sách khóa ngoại;
+nhập ..algorithm.index.bplus_tree.cột index;
+nhập gói.bộ sưu tập.từ điển.lấy từ điển;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập heap.*;
+nhập metadata.*;
+nhập row.*;
+nhập page_file.VDB Page Reader;
+
+hàm snapshot object(objects,kind,parent,body) {
+    id = độ dài(objects)+1;
+    thêm(objects,{KEY_KIND:kind,KEY_STORAGE_OBJECT_ID:id,KEY_STORAGE_PARENT_ID:parent,KEY_VALUE:body});
+    trả về id;
+};
+
+hàm snapshot object bytes(record) {
+    trả về metadata encode(record[KEY_KIND],record[KEY_STORAGE_OBJECT_ID],record[KEY_STORAGE_PARENT_ID],record[KEY_VALUE]);
+};
+
+hàm snapshot equal bytes(a,b) {
+    nếu (độ dài(a) != độ dài(b)) { ném ERR_STORAGE_VERIFY; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { ném ERR_STORAGE_VERIFY; }; };
+};
+
+// Dense object IDs are assigned in source order during the initial migration.
+// Tables precede the catalog chain so their physical roots are known.
+hàm công khai snapshot write(path,catalog) {
+    writer = VDB Snapshot Writer(path);
+    objects = [];
+    tables = [];
+    thử {
+        dbs = catalog[KEY_DATABASES];
+        lặp(i = 0; i < độ dài(dbs); i++) {
+            db = dbs[i];
+            db id = snapshot object(objects,1,0,{KEY_NAME:db[KEY_NAME]});
+            list = db[KEY_TABLES];
+            lặp(j = 0; j < độ dài(list); j++) {
+                table = list[j];
+                columns = table[KEY_COLUMNS];
+                rows = table[KEY_ROWS];
+                root = writer.begin chain(2);
+                lặp(k = 0; k < độ dài(rows); k++) { writer.append record(row encode(columns,rows[k])); };
+                writer.end chain();
+                table id = snapshot object(objects,2,db id,{KEY_NAME:table[KEY_NAME],KEY_ROOT:root,KEY_COUNT:độ dài(rows)});
+                thêm(tables,{KEY_STORAGE_OBJECT_ID:table id,KEY_COLUMNS:columns,KEY_ROWS:rows});
+                lặp(k = 0; k < độ dài(columns); k++) { snapshot object(objects,3,table id,columns[k]); };
+                indexes = danh sách index(table);
+                lặp(k = 0; k < độ dài(indexes); k++) {
+                    index = indexes[k];
+                    snapshot object(objects,4,table id,{KEY_NAME:index[KEY_NAME],KEY_INDEX_COLUMNS:cột index(index),KEY_UNIQUE:lấy từ điển(index,KEY_UNIQUE,sai)});
+                };
+                fks = danh sách khóa ngoại(table);
+                lặp(k = 0; k < độ dài(fks); k++) { snapshot object(objects,5,table id,fks[k]); };
+            };
+            views = danh sách view(db);
+            lặp(j = 0; j < độ dài(views); j++) { snapshot object(objects,6,db id,views[j]); };
+        };
+        writer.begin chain(1);
+        lặp(i = 0; i < độ dài(objects); i++) { writer.append record(snapshot object bytes(objects[i])); };
+        writer.end chain();
+        writer.finish();
+    } bắt lỗi(e) {
+        writer.abort();
+        ném e;
+    };
+    trả về {KEY_ITEMS:objects,KEY_TABLES:tables};
+};
+
+// Read the persisted metadata without loading heap rows.
+hàm công khai snapshot read catalog(reader) {
+    root = reader.catalog root();
+    nếu (root == 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+    reader.validate snapshot header();
+    cursor = VDB Record Cursor(reader,root,1,reader.page count());
+    objects = [];
+    last heap = 0;
+    khi (đúng) {
+        entry = cursor.next record();
+        nếu (entry == rỗng) { thoát; };
+        record = metadata decode(entry[KEY_VALUE]);
+        id = record[KEY_STORAGE_OBJECT_ID];
+        parent = record[KEY_STORAGE_PARENT_ID];
+        kind = record[KEY_KIND];
+        nếu (id != độ dài(objects)+1 || parent >= id) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        nếu (parent != 0) {
+            parent kind = objects[parent-1][KEY_KIND];
+            nếu ((kind == 2 || kind == 6) && parent kind != 1) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            nếu ((kind == 3 || kind == 4 || kind == 5) && parent kind != 2) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        };
+        body = record[KEY_VALUE];
+        name = lấy từ điển(body,KEY_NAME,rỗng);
+        nếu (loại của(name) != TYPE_STRING || name == TEXT_EMPTY) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        nếu (kind == 2) {
+            heap root = lấy từ điển(body,KEY_ROOT,rỗng);
+            count = lấy từ điển(body,KEY_COUNT,rỗng);
+            nếu (loại của(heap root) != TYPE_INTEGER || loại của(count) != TYPE_INTEGER) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            nếu (last heap == 0 && heap root != 1) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            nếu (heap root <= last heap || heap root >= root || count < 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            page = reader.read slots(heap root);
+            nếu (page[4] != 2) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            last heap = heap root;
+        };
+        thêm(objects,record);
+    };
+    nếu (last heap == 0 && root != 1) { ném ERR_STORAGE_CATALOG_CHAIN; };
+    nếu (độ dài(objects) == 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+    trả về objects;
+};
+
+// Reopen the stage and compare every canonical metadata record and row byte
+// against the source. No destination is published by this module.
+hàm công khai snapshot verify(path,expected) {
+    reader = VDB Page Reader(path,1);
+    thử {
+        objects = snapshot read catalog(reader);
+        source = expected[KEY_ITEMS];
+        nếu (độ dài(objects) != độ dài(source)) { ném ERR_STORAGE_VERIFY; };
+        lặp(i = 0; i < độ dài(source); i++) {
+            snapshot equal bytes(snapshot object bytes(objects[i]),snapshot object bytes(source[i]));
+        };
+        tables = expected[KEY_TABLES];
+        lặp(i = 0; i < độ dài(tables); i++) {
+            table = tables[i];
+            id = table[KEY_STORAGE_OBJECT_ID];
+            body = objects[id-1][KEY_VALUE];
+            rows = table[KEY_ROWS];
+            columns = table[KEY_COLUMNS];
+            nếu (body[KEY_COUNT] != độ dài(rows)) { ném ERR_STORAGE_VERIFY; };
+            limit = reader.catalog root();
+            nếu (i+1 < độ dài(tables)) {
+                next id = tables[i+1][KEY_STORAGE_OBJECT_ID];
+                limit = objects[next id-1][KEY_VALUE][KEY_ROOT];
+            };
+            cursor = VDB Record Cursor(reader,body[KEY_ROOT],2,limit);
+            lặp(j = 0; j < độ dài(rows); j++) {
+                entry = cursor.next record();
+                nếu (entry == rỗng) { ném ERR_STORAGE_VERIFY; };
+                snapshot equal bytes(entry[KEY_VALUE],row encode(columns,rows[j]));
+                row decode(columns,entry[KEY_VALUE]);
+            };
+            nếu (cursor.next record() != rỗng) { ném ERR_STORAGE_VERIFY; };
+        };
+        count = reader.page count();
+        reader.close();
+        trả về count;
+    } bắt lỗi(e) {
+        reader.close();
+        ném e;
+    };
+};
+
+// Reconstruct the logical catalog; derived indexes are rebuilt by the engine.
+hàm công khai snapshot restore(path) {
+    reader = VDB Page Reader(path,1);
+    thử {
+        objects = snapshot read catalog(reader);
+        dbs = []; values = []; tables = []; rows = 0;
+        lặp(i = 0; i < độ dài(objects); i++) {
+            record = objects[i];
+            kind = record[KEY_KIND];
+            parent = record[KEY_STORAGE_PARENT_ID];
+            body = record[KEY_VALUE];
+            value = body;
+            nếu (kind == 1) {
+                value = {KEY_NAME:body[KEY_NAME],KEY_TABLES:[],KEY_VIEWS:[]};
+                thêm(dbs,value);
+            } hoặc nếu (kind == 2) {
+                value = {KEY_NAME:body[KEY_NAME],KEY_COLUMNS:[],KEY_ROWS:[],KEY_INDEXES:[],KEY_FOREIGN_KEYS:[]};
+                thêm(values[parent-1][KEY_TABLES],value);
+                thêm(tables,record);
+            } hoặc nếu (kind == 3) {
+                thêm(values[parent-1][KEY_COLUMNS],value);
+            } hoặc nếu (kind == 4) {
+                columns = body[KEY_INDEX_COLUMNS];
+                nếu (loại của(columns) != TYPE_LIST || độ dài(columns) == 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+                value[KEY_COLUMNS] = columns[0];
+                thêm(values[parent-1][KEY_INDEXES],value);
+            } hoặc nếu (kind == 5) {
+                thêm(values[parent-1][KEY_FOREIGN_KEYS],value);
+            } hoặc {
+                thêm(values[parent-1][KEY_VIEWS],value);
+            };
+            thêm(values,value);
+        };
+        lặp(i = 0; i < độ dài(tables); i++) {
+            record = tables[i];
+            body = record[KEY_VALUE];
+            table = values[record[KEY_STORAGE_OBJECT_ID]-1];
+            columns = table[KEY_COLUMNS];
+            nếu (độ dài(columns) == 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            limit = reader.catalog root();
+            nếu (i+1 < độ dài(tables)) { limit = tables[i+1][KEY_VALUE][KEY_ROOT]; };
+            cursor = VDB Record Cursor(reader,body[KEY_ROOT],2,limit);
+            lặp(j = 0; j < body[KEY_COUNT]; j++) {
+                entry = cursor.next record();
+                nếu (entry == rỗng) { ném ERR_STORAGE_VERIFY; };
+                thêm(table[KEY_ROWS],row decode(columns,entry[KEY_VALUE]));
+                rows++;
+            };
+            nếu (cursor.next record() != rỗng) { ném ERR_STORAGE_VERIFY; };
+        };
+        count = reader.page count();
+        reader.close();
+        trả về {KEY_VALUE:{KEY_VERSION:1,KEY_DATABASES:dbs},KEY_COUNT:count,KEY_TABLES:độ dài(tables),KEY_ROWS:rows,KEY_ITEMS:độ dài(objects)};
+    } bắt lỗi(e) {
+        reader.close();
+        ném e;
+    };
+};

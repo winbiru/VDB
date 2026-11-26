@@ -1,0 +1,56 @@
+// Schema-directed row records, independent of physical page placement.
+nhập ..constants.*;
+nhập ..command.common.kiểm kiểu;
+nhập scalar.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.toán học.làm tròn xuống;
+
+hàm row schema tag(column) {
+    kind = column[KEY_TYPE];
+    nếu (kind == SQL_INT || kind == SQL_INTEGER) { trả về 1; };
+    nếu (kind == SQL_REAL) { trả về 2; };
+    nếu (kind == SQL_BOOLEAN) { trả về 3; };
+    nếu (kind == SQL_TEXT || kind == SQL_VARCHAR) { trả về 4; };
+    ném ERR_STORAGE_ROW_TYPE;
+};
+
+hàm row width(columns) {
+    nếu (loại của(columns) != TYPE_LIST || độ dài(columns) < 1 || độ dài(columns) > 65535) { ném ERR_STORAGE_ROW_WIDTH; };
+    trả về độ dài(columns);
+};
+
+hàm công khai row encode(columns,values) {
+    n = row width(columns);
+    nếu (loại của(values) != TYPE_LIST || độ dài(values) != n) { ném ERR_STORAGE_ROW_WIDTH; };
+    bytes = [n % 256,làm tròn xuống(n / 256)];
+    lặp(i = 0; i < n; i++) {
+        tag = row schema tag(columns[i]);
+        v = values[i];
+        kiểm kiểu(columns[i],v);
+        nếu (v == rỗng) { tag = 0; };
+        part = scalar mã hóa(tag,v);
+        nếu (độ dài(part) > 1048576 - độ dài(bytes)) { ném ERR_STORAGE_ROW_SIZE; };
+        lặp(j = 0; j < độ dài(part); j++) { thêm(bytes,part[j]); };
+    };
+    trả về bytes;
+};
+
+hàm công khai row decode(columns,bytes) {
+    n = row width(columns);
+    nếu (loại của(bytes) != TYPE_LIST || độ dài(bytes) < 2 || độ dài(bytes) > 1048576) { ném ERR_STORAGE_ROW_SIZE; };
+    lặp(i = 0; i < 2; i++) {
+        nếu (loại của(bytes[i]) != TYPE_INTEGER || bytes[i] < 0 || bytes[i] > 255) { ném ERR_STORAGE_ROW_WIDTH; };
+    };
+    nếu (bytes[0] + bytes[1]*256 != n) { ném ERR_STORAGE_ROW_WIDTH; };
+    pos = 2; result = [];
+    lặp(i = 0; i < n; i++) {
+        tag = row schema tag(columns[i]);
+        decoded = scalar giải mã(bytes,pos);
+        nếu (decoded[KEY_STORAGE_TAG] != 0 && decoded[KEY_STORAGE_TAG] != tag) { ném ERR_STORAGE_ROW_TYPE; };
+        kiểm kiểu(columns[i],decoded[KEY_VALUE]);
+        thêm(result,decoded[KEY_VALUE]);
+        pos = decoded[KEY_NEXT];
+    };
+    nếu (pos != độ dài(bytes)) { ném ERR_STORAGE_ROW_SIZE; };
+    trả về result;
+};

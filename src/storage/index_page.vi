@@ -1,0 +1,131 @@
+// Experimental immutable B+ tree node codec; schema is supplied by the caller.
+nhập ..constants.*;
+nhập ..command.common.đứng trước;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập scalar.*;
+nhập row.*;
+nhập page.*;
+
+// Lexicographic order, using the same NULL ordering as the SQL index.
+hàm công khai index compare key(key, prefix) {
+    nếu (độ dài(prefix) > độ dài(key)) { ném ERR_STORAGE_INDEX; };
+    lặp(i = 0; i < độ dài(prefix); i++) {
+        nếu (key[i] != prefix[i]) {
+            nếu (đứng trước(key[i],prefix[i],sai)) { trả về -1; };
+            trả về 1;
+        };
+    };
+    trả về 0;
+};
+
+hàm index check pointer(id) {
+    nếu (loại của(id) != TYPE_INTEGER || id < 1 || id > 524286) { ném ERR_STORAGE_INDEX; };
+};
+
+hàm index append i32(bytes,v) {
+    part = scalar mã hóa i32(v);
+    lặp(i = 0; i < 4; i++) { thêm(bytes,part[i]); };
+};
+
+hàm index check entry(entry,kind) {
+    index check pointer(entry[KEY_STORAGE_PAGE]);
+    nếu (kind == 4) {
+        slot = entry[KEY_STORAGE_SLOT]; generation = entry[KEY_STORAGE_GENERATION];
+        nếu (loại của(slot) != TYPE_INTEGER || slot < 0 || slot >= 508 || loại của(generation) != TYPE_INTEGER || generation < 1) { ném ERR_STORAGE_INDEX; };
+    } hoặc nếu (kind != 3) { ném ERR_STORAGE_INDEX; };
+};
+
+hàm công khai index encode entry(columns,entry,kind) {
+    index check entry(entry,kind);
+    bytes = row encode(columns,entry[KEY_KEY]);
+    index append i32(bytes,entry[KEY_STORAGE_PAGE]);
+    nếu (kind == 4) {
+        index append i32(bytes,entry[KEY_STORAGE_SLOT]);
+        index append i32(bytes,entry[KEY_STORAGE_GENERATION]);
+    };
+    nếu (độ dài(bytes) > 4056) { ném ERR_STORAGE_INDEX; };
+    trả về bytes;
+};
+
+hàm công khai index decode entry(columns,bytes,kind) {
+    tail = 4;
+    nếu (kind == 4) { tail = 12; } hoặc nếu (kind != 3) { ném ERR_STORAGE_INDEX; };
+    n = độ dài(bytes)-tail;
+    nếu (n < 3 || độ dài(bytes) > 4056) { ném ERR_STORAGE_INDEX; };
+    key bytes = [];
+    lặp(i = 0; i < n; i++) { thêm(key bytes,bytes[i]); };
+    entry = {KEY_KEY:row decode(columns,key bytes),KEY_STORAGE_PAGE:scalar giải mã i32(bytes,n)};
+    nếu (kind == 4) {
+        entry[KEY_STORAGE_SLOT] = scalar giải mã i32(bytes,n+4);
+        entry[KEY_STORAGE_GENERATION] = scalar giải mã i32(bytes,n+8);
+    };
+    index check entry(entry,kind);
+    trả về entry;
+};
+
+hàm index compare rid(a,b) {
+    fields = [KEY_STORAGE_PAGE,KEY_STORAGE_SLOT,KEY_STORAGE_GENERATION];
+    lặp(i = 0; i < độ dài(fields); i++) {
+        field = fields[i];
+        nếu (a[field] < b[field]) { trả về -1; };
+        nếu (a[field] > b[field]) { trả về 1; };
+    };
+    trả về 0;
+};
+
+hàm công khai index check order(previous,entry,kind,unique) {
+    cmp = index compare key(previous[KEY_KEY],entry[KEY_KEY]);
+    nếu (cmp > 0) { ném ERR_STORAGE_INDEX_ORDER; };
+    nếu (cmp == 0 && kind == 4) {
+        nếu (index compare rid(previous,entry) >= 0) { ném ERR_STORAGE_INDEX_ORDER; };
+        nếu (unique) {
+            key = entry[KEY_KEY];
+            lặp(i = 0; i < độ dài(key); i++) { nếu (key[i] == rỗng) { trả về rỗng; }; };
+            ném ERR_STORAGE_INDEX_ORDER;
+        };
+    };
+};
+
+hàm công khai index read page(a,id,columns,unique = sai) {
+    count = page validate slots(a,id);
+    kind = a[4]; next = scalar giải mã i32(a,12);
+    nếu ((kind != 3 && kind != 4) || next == id || (kind == 3 && (next != 0 || count == 0)) || (count == 0 && next != 0)) { ném ERR_STORAGE_INDEX; };
+    lặp(i = 16; i < 24; i++) { nếu (a[i] != 0) { ném ERR_STORAGE_INDEX; }; };
+    slots = page scan(a,id); entries = [];
+    nếu (độ dài(slots) != count) { ném ERR_STORAGE_INDEX; };
+    lặp(i = 0; i < count; i++) {
+        nếu (slots[i][KEY_STORAGE_GENERATION] != 1) { ném ERR_STORAGE_INDEX; };
+        entry = index decode entry(columns,slots[i][KEY_VALUE],kind);
+        nếu (kind == 3) {
+            nếu (entry[KEY_STORAGE_PAGE] == id) { ném ERR_STORAGE_INDEX; };
+            lặp(j = 0; j < i; j++) { nếu (entries[j][KEY_STORAGE_PAGE] == entry[KEY_STORAGE_PAGE]) { ném ERR_STORAGE_INDEX; }; };
+        };
+        nếu (i > 0) { index check order(entries[i-1],entry,kind,unique); };
+        thêm(entries,entry);
+    };
+    trả về {KEY_TYPE:kind,KEY_NEXT:next,KEY_ITEMS:entries};
+};
+
+hàm công khai index new page(id,kind,columns,entries,next = 0,unique = sai) {
+    nếu (kind != 3 && kind != 4) { ném ERR_STORAGE_INDEX; };
+    a = page new slots(id,kind);
+    lặp(i = 0; i < độ dài(entries); i++) {
+        a = page insert(a,id,index encode entry(columns,entries[i],kind))[KEY_STORAGE_PAGE];
+    };
+    a = page link slots(a,id,next);
+    index read page(a,id,columns,unique);
+    trả về a;
+};
+
+// First key at or beyond a prefix; internal maximum keys use the same rule.
+hàm công khai index lower bound(entries,prefix,exclusive = sai) {
+    nếu (độ dài(prefix) == 0) { ném ERR_STORAGE_INDEX; };
+    low = 0; high = độ dài(entries);
+    khi (low < high) {
+        mid = (low+high) >> 1;
+        cmp = index compare key(entries[mid][KEY_KEY],prefix);
+        nếu (cmp < 0 || (exclusive && cmp == 0)) { low = mid+1; }
+        hoặc { high = mid; };
+    };
+    trả về low;
+};

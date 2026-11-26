@@ -1,0 +1,37 @@
+nhập constants.*;
+nhập engine.Bộ Máy VDB;
+nhập command.catalog.kiểm catalog;
+nhập storage.snapshot.*;
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.dữ liệu.json.json.json phân tích;
+nhập gói.nhập xuất.tệp.ghi tệp;
+nhập gói.nhập xuất.tệp.đọc tệp;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+
+hàm chính() {
+    thử {
+        source = đọc biến môi trường(ENV_VDB_DATA,TEXT_EMPTY);
+        stage = đọc biến môi trường(ENV_VDB_STAGE,TEXT_EMPTY);
+        status = đọc biến môi trường(ENV_VDB_STATUS,TEXT_EMPTY);
+        nếu (source == TEXT_EMPTY || stage == TEXT_EMPTY || status == TEXT_EMPTY) { ném ERR_CLI_REQUIRED; };
+        nếu (đọc biến môi trường(ENV_VDB_RESTORE_BINARY,TEXT_EMPTY) == TEXT_ONE) {
+            restored = snapshot restore(source);
+            máy = Bộ Máy VDB(restored[KEY_VALUE]);
+            kiểm catalog(máy);
+            ghi tệp(stage,json tạo(máy.catalog));
+            reopened = Bộ Máy VDB(json phân tích(đọc tệp(stage)));
+            kiểm catalog(reopened);
+            in json tạo({KEY_VALID:đúng,KEY_COUNT:restored[KEY_COUNT],KEY_TABLES:restored[KEY_TABLES],KEY_ROWS:restored[KEY_ROWS],KEY_ITEMS:restored[KEY_ITEMS]});
+        } hoặc {
+            máy = Bộ Máy VDB(json phân tích(đọc tệp(source)));
+            kiểm catalog(máy);
+            expected = snapshot write(stage,máy.catalog);
+            pages = snapshot verify(stage,expected);
+            tables = expected[KEY_TABLES];
+            rows = 0;
+            lặp(i = 0; i < độ dài(tables); i++) { rows = rows+độ dài(tables[i][KEY_ROWS]); };
+            in json tạo({KEY_VALID:đúng,KEY_COUNT:pages,KEY_TABLES:độ dài(tables),KEY_ROWS:rows,KEY_ITEMS:độ dài(expected[KEY_ITEMS])});
+        };
+        ghi tệp(status,STATUS_OK);
+    } bắt lỗi(e) { in ERR_ERROR_PREFIX+e; };
+};

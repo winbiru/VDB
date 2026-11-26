@@ -1,0 +1,64 @@
+nhập ..src.storage.scalar.*;
+nhập ..src.storage.row.*;
+
+hàm bằng byte(a, b) {
+    nếu (độ dài(a) != độ dài(b)) { ném "length mismatch"; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { in a; in b; ném "byte mismatch"; }; };
+};
+
+hàm kiểm(tag, v, expected) {
+    bytes = scalar mã hóa(tag, v);
+    bằng byte(bytes, expected);
+    decoded = scalar giải mã(bytes);
+    nếu (decoded["tag"] != tag || decoded["value"] != v || decoded["next"] != độ dài(bytes)) {
+        ném "scalar roundtrip mismatch";
+    };
+    bằng byte(scalar mã hóa(tag, decoded["value"]), bytes);
+};
+
+hàm chính() {
+    kiểm(0, rỗng, [0]);
+    kiểm(1, 0, [1,0,0,0,0]);
+    kiểm(1, -1, [1,255,255,255,255]);
+    kiểm(1, -2147483648, [1,0,0,0,128]);
+    kiểm(1, 2147483647, [1,255,255,255,127]);
+    kiểm(2, 1.25, [2,0,0,0,0,0,0,244,63]);
+    kiểm(2, số thực từ bit máy ảo([0,0,0,0,0,0,0,128]), [2,0,0,0,0,0,0,0,128]);
+    kiểm(3, đúng, [3,1]);
+    kiểm(3, sai, [3,0]);
+    kiểm(4, "", [4,0,0,0,0]);
+    kiểm(4, "Trà 🚀", [4,9,0,0,0,84,114,195,160,32,240,159,154,128]);
+    bad = [[], [5], [1,0,0], [3,2], [2,0,0,0,0,0,0,240,127],
+           [4,1,0,0,0,255], [4,2,0,0,0,65], [4,255,255,255,255], [1,0,0,0,256]];
+    lặp(i = 0; i < độ dài(bad); i++) {
+        rejected = sai;
+        thử { scalar giải mã(bad[i]); } bắt lỗi(e) { rejected = đúng; };
+        nếu (!rejected) { ném "malformed scalar accepted"; };
+    };
+    columns = [{"name":"ID","type":"INT","required":đúng},
+               {"name":"PRICE","type":"REAL","required":sai},
+               {"name":"ACTIVE","type":"BOOLEAN","required":sai},
+               {"name":"LABEL","type":"VARCHAR","required":sai,"limit":8},
+               {"name":"NOTE","type":"TEXT","required":sai}];
+    encoded = row encode(columns,[7,2,1,"Trà 🚀",rỗng]);
+    decoded = row decode(columns,encoded);
+    nếu (decoded[0] != 7 || decoded[1] != 2.0 || decoded[2] != đúng || decoded[3] != "Trà 🚀" || decoded[4] != rỗng) { ném "row roundtrip mismatch"; };
+    bằng byte(row encode(columns,decoded),encoded);
+    rejected = sai;
+    thử { row encode(columns,[rỗng,2,1,"Trà",rỗng]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "required null accepted"; };
+    rejected = sai;
+    thử { row encode(columns,[7,2,1,"123456789",rỗng]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "varchar length accepted"; };
+    rejected = sai;
+    thử { row encode(columns,[7,2,1]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "wrong row width accepted"; };
+    thêm(encoded,0);
+    rejected = sai;
+    thử { row decode(columns,encoded); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "trailing byte accepted"; };
+    rejected = sai;
+    thử { row decode([columns[0]],[1,0,3,1]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "wrong schema tag accepted"; };
+    in "Storage scalar and row codec: PASS";
+};

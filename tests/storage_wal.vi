@@ -1,0 +1,171 @@
+nhập ..src.storage.wal.*;
+nhập ..src.storage.page.*;
+nhập ..src.storage.scalar.*;
+
+hàm assert bytes(a,b) {
+    nếu (độ dài(a) != độ dài(b)) { ném "WAL length mismatch"; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { ném "WAL byte mismatch"; }; };
+};
+
+hàm append bytes(a,b) {
+    lặp(i = 0; i < độ dài(b); i++) { thêm(a,b[i]); };
+};
+
+hàm u64(n) { trả về [n,0,0,0,0,0,0,0]; };
+
+hàm commit payload(txid,images,count) {
+    a = []; append bytes(a,txid); append bytes(a,scalar mã hóa i32(images)); append bytes(a,scalar mã hóa i32(count)); trả về a;
+};
+
+hàm checkpoint payload(lsn,count) {
+    a = []; append bytes(a,lsn); append bytes(a,scalar mã hóa i32(count)); trả về a;
+};
+
+hàm reseal(a,offset) {
+    crc = page crc32(a,offset);
+    lặp(i = 0; i < 4; i++) { a[offset+i] = crc[i]; };
+};
+
+hàm assert rejected(uuid,bytes,final = đúng) {
+    reader = VDB WAL Validator(uuid,u64(0),u64(1),1,u64(0));
+    rejected = sai;
+    thử { reader.scan(bytes,final); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "invalid WAL accepted"; };
+    rejected = sai;
+    thử { reader.scan(bytes,final); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "failed WAL reader reused"; };
+};
+
+hàm chính() {
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    assert bytes(wal increment([255,255,255,255,255,255,255,0]),[0,0,0,0,0,0,0,1]);
+    nếu (wal compare([255,255,255,255,255,255,255,127],[0,0,0,0,0,0,0,128]) != -1) { ném "u64 comparison"; };
+    rejected = sai;
+    thử { wal increment([255,255,255,255,255,255,255,255]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "u64 overflow accepted"; };
+    in "WAL u64: PASS";
+    header = wal segment header(u64(1),u64(1),uuid,u64(0));
+    // Independent Python struct + zlib golden bytes.
+    assert bytes(header,[86,68,66,87,65,76,48,49,1,0,0,0,64,0,0,0,
+        1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,
+        0,0,0,0,0,0,0,0,30,132,194,220,0,0,0,0]);
+    begin = wal record(1,u64(1),u64(1),0,[]);
+    assert bytes(begin,[40,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,235,9,175,68,0,0,0,0]);
+    assert bytes(wal read header(header)["uuid"],uuid);
+    assert bytes(wal read record(begin)["txid"],u64(1));
+    in "WAL header and BEGIN golden bytes: PASS";
+    original = page new slots(1,2);
+    stamped = wal stamp page(original,1,u64(2));
+    nếu (original[16] != 0 || stamped[16] != 2) { ném "page stamping mutated source"; };
+    image = wal record(2,u64(2),u64(1),1,stamped);
+    super = wal superblock(2,1,0,uuid,u64(0));
+    nếu (wal read superblock(super)["count"] != 2) { ném "mutable superblock"; };
+    rejected = sai;
+    thử { page read superblock(super,8192); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "snapshot reader accepted mutable superblock"; };
+    root = wal record(2,u64(3),u64(1),0,super);
+    commit = wal record(3,u64(4),u64(1),0,commit payload(u64(1),2,2));
+    checkpoint = wal record(5,u64(5),u64(0),0,checkpoint payload(u64(4),2));
+
+    in "WAL page image and superblock: PASS";
+    // Commit split across segments, followed by a checkpoint and torn record.
+    first = wal segment header(u64(1),u64(1),uuid,u64(0));
+    append bytes(first,begin); append bytes(first,image);
+    second = wal segment header(u64(2),u64(3),uuid,u64(1));
+    append bytes(second,root); append bytes(second,commit); append bytes(second,checkpoint);
+    valid end = độ dài(second); append bytes(second,[40,0,0]);
+    reader = VDB WAL Validator(uuid,u64(0),u64(1),1,u64(0));
+    result = reader.scan(first);
+    nếu (độ dài(result["committed"]) != 0 || result["pending"][0] != 1) { ném "uncommitted images exposed"; };
+    result = reader.scan(second,đúng);
+    nếu (!result["torn"] || result["offset"] != valid end || result["pending"] != rỗng ||
+        result["count"] != 2 || result["lsn"][0] != 6 || độ dài(result["committed"]) != 1 ||
+        độ dài(result["committed"][0]["items"]) != 2) { ném "cross segment commit"; };
+
+    in "WAL cross-segment commit: PASS";
+    // Manifest points at the published CHECKPOINT, skipping earlier transactions.
+    manifest = wal manifest(uuid,u64(5),u64(4),2,u64(2),4256);
+    assert bytes(manifest,[86,68,66,67,75,80,48,49,1,0,0,0,80,0,0,0,
+        1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,
+        5,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,
+        2,0,0,0,160,16,0,0,250,229,156,91,0,0,0,0,0,0,0,0,0,0,0,0]);
+    info = wal read manifest(manifest);
+    nếu (info["offset"] != 4256 || info["count"] != 2) { ném "manifest fields"; };
+    reader = VDB WAL Validator(uuid,u64(1),u64(5),2,u64(4));
+    result = reader.scan(second,đúng,manifest);
+    nếu (!result["torn"] || độ dài(result["committed"]) != 0 || result["lsn"][0] != 6) { ném "checkpoint recovery baseline"; };
+    // A later transaction remains visible when recovering from that checkpoint.
+    after = wal segment header(u64(3),u64(6),uuid,u64(2));
+    append bytes(after,wal record(1,u64(6),u64(6),0,[]));
+    append bytes(after,wal record(2,u64(7),u64(6),0,wal superblock(2,1,0,uuid,u64(4))));
+    append bytes(after,wal record(3,u64(8),u64(6),0,commit payload(u64(6),1,2)));
+    clean second = wal segment header(u64(2),u64(3),uuid,u64(1));
+    append bytes(clean second,root); append bytes(clean second,commit); append bytes(clean second,checkpoint);
+    reader = VDB WAL Validator(uuid,u64(1),u64(5),2,u64(4));
+    reader.scan(clean second,sai,manifest);
+    result = reader.scan(after,đúng);
+    nếu (độ dài(result["committed"]) != 1 || result["lsn"][0] != 9) { ném "checkpoint subsequent commit"; };
+    rejected = sai;
+    reader = VDB WAL Validator(uuid,u64(1),u64(5),2,u64(4));
+    thử { reader.scan(clean second,đúng,wal manifest(uuid,u64(5),u64(4),2,u64(2),4255)); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "misaligned manifest offset"; };
+    rejected = sai;
+    reader = VDB WAL Validator(uuid,u64(1),u64(5),3,u64(4));
+    thử { reader.scan(clean second,đúng,wal manifest(uuid,u64(5),u64(4),3,u64(2),4256)); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "manifest page count mismatch"; };
+    rejected = sai;
+    manifest[79] = 1; reseal(manifest,64);
+    thử { wal read manifest(manifest); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "manifest reserved byte"; };
+    in "WAL checkpoint manifest: PASS";
+    // Valid incomplete transaction and explicit abort never produce a commit.
+    pending = VDB WAL Validator(uuid,u64(0),u64(1),1,u64(0));
+    result = pending.scan(first,đúng);
+    nếu (result["torn"] || độ dài(result["committed"]) != 0 || result["pending"][0] != 1) { ném "pending WAL"; };
+    aborted = wal segment header(u64(1),u64(1),uuid,u64(0));
+    append bytes(aborted,begin); append bytes(aborted,image);
+    append bytes(aborted,wal record(4,u64(3),u64(1),0,[]));
+    reader = VDB WAL Validator(uuid,u64(0),u64(1),1,u64(0));
+    result = reader.scan(aborted,đúng);
+    nếu (result["pending"] != rỗng || độ dài(result["committed"]) != 0 || result["count"] != 1) { ném "abort leaked changes"; };
+
+    in "WAL abort and pending transaction: PASS";
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin);
+    append bytes(bad,wal record(3,u64(2),u64(1),0,commit payload(u64(1),1,1)));
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(2),uuid,u64(0)); append bytes(bad,image);
+    reader = VDB WAL Validator(uuid,u64(0),u64(2),1,u64(0));
+    rejected = sai;
+    thử { reader.scan(bad,đúng); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "image without BEGIN accepted"; };
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin);
+    lặp(i = 0; i < 100; i++) { thêm(bad,image[i]); };
+    reader = VDB WAL Validator(uuid,u64(0),u64(1),1,u64(0));
+    result = reader.scan(bad,đúng);
+    nếu (!result["torn"] || result["offset"] != 104 || độ dài(result["committed"]) != 0) { ném "torn image payload"; };
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); bad[60] = 1; reseal(bad,56);
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin); bad[64+32] = 0;
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,wal record(1,u64(2),u64(2),0,[]));
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin); append bytes(bad,[40,0,0]);
+    assert rejected(uuid,bad,sai);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin); append bytes(bad,image);
+    append bytes(bad,wal record(2,u64(3),u64(1),1,wal stamp page(original,1,u64(3))));
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin); append bytes(bad,image);
+    append bytes(bad,wal record(3,u64(3),u64(1),0,commit payload(u64(1),1,2)));
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin);
+    append bytes(bad,wal record(2,u64(2),u64(1),0,wal superblock(2,1,0,uuid,u64(0))));
+    append bytes(bad,wal record(3,u64(3),u64(1),0,commit payload(u64(1),1,2)));
+    assert rejected(uuid,bad);
+    bad = wal segment header(u64(1),u64(1),uuid,u64(0)); append bytes(bad,begin);
+    uuid[15] = 99; assert rejected(uuid,bad); uuid[15] = 16;
+    rejected = sai;
+    thử { wal record(2,u64(3),u64(1),1,stamped); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "wrong page LSN accepted"; };
+    in "Storage WAL codec and chain validation: PASS";
+};

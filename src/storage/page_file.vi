@@ -1,0 +1,185 @@
+// Read-only page access for offline validation of the experimental format.
+// A persistent reader assumes the file is an immutable snapshot.
+nhập ..constants.*;
+nhập page.*;
+nhập scalar.*;
+nhập gói.nhập xuất.bộ đệm tệp.Bộ Đệm Tệp;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.toán học.làm tròn xuống;
+
+lớp công khai VDB Page Reader {
+    hàm công khai khởi tạo(path,capacity = 0) {
+        nếu (loại của(capacity) != TYPE_INTEGER || capacity < 0 || capacity > 1024) { ném ERR_PAGE_CACHE_CAPACITY; };
+        mình.capacity = capacity;
+        mình.cache = [];
+        mình.hits = 0; mình.misses = 0; mình.evictions = 0;
+        mình.closed = sai;
+        mình.file = Bộ Đệm Tệp(path,STORAGE_READ_MODE,4096,STORAGE_FILE_OPERATION);
+        thử {
+            mình.file.dịch(0,2);
+            size = mình.file.vị trí();
+            mình.file.dịch(0);
+            mình.info = page read superblock(mình.file.đọc các byte(4096),size);
+        } bắt lỗi(e) {
+            thử { mình.file.đóng(); } bắt lỗi(close error) {};
+            ném e;
+        };
+    };
+
+    hàm công khai page count() { trả về mình.info[KEY_COUNT]; };
+    hàm công khai catalog root() { trả về mình.info[KEY_ROOT]; };
+
+    hàm công khai cache statistics() {
+        trả về {KEY_COUNT:độ dài(mình.cache),KEY_STORAGE_HITS:mình.hits,KEY_STORAGE_MISSES:mình.misses,KEY_STORAGE_EVICTIONS:mình.evictions};
+    };
+
+    hàm riêng tư copy bytes(a) {
+        b = [];
+        lặp(i = 0; i < độ dài(a); i++) { thêm(b,a[i]); };
+        trả về b;
+    };
+
+    hàm riêng tư read raw(id) {
+        nếu (mình.closed) { ném ERR_PAGE_READER_CLOSED; };
+        nếu (loại của(id) != TYPE_INTEGER || id < 1 || id >= mình.page count()) { ném ERR_PAGE_OUTSIDE_FILE; };
+        // Entries are ordered least recently used to most recently used.
+        cache = mình.cache;
+        n = độ dài(cache);
+        lặp(i = 0; i < n; i++) {
+            nếu (cache[i][KEY_STORAGE_PAGE] == id) {
+                entry = cache[i];
+                lặp(j = i; j < n-1; j++) { cache[j] = cache[j+1]; };
+                cache[n-1] = entry;
+                mình.cache = cache;
+                mình.hits = mình.hits + 1;
+                trả về mình.copy bytes(entry[KEY_VALUE]);
+            };
+        };
+        mình.misses = mình.misses + 1;
+        mình.file.dịch(id*4096);
+        a = mình.file.đọc các byte(4096);
+        nếu (độ dài(a) != 4096) { ném ERR_PAGE_SIZE; };
+        nếu (mình.capacity > 0) {
+            entry = {KEY_STORAGE_PAGE:id,KEY_VALUE:mình.copy bytes(a)};
+            nếu (n < mình.capacity) { thêm(cache,entry); }
+            hoặc {
+                lặp(i = 0; i < n-1; i++) { cache[i] = cache[i+1]; };
+                cache[n-1] = entry;
+                mình.evictions = mình.evictions + 1;
+            };
+            mình.cache = cache;
+        };
+        trả về a;
+    };
+
+    hàm công khai read slots(id) {
+        a = mình.read raw(id);
+        page validate slots(a,id);
+        nếu (scalar giải mã i32(a,12) >= mình.page count()) { ném ERR_PAGE_OUTSIDE_FILE; };
+        trả về a;
+    };
+
+    hàm công khai validate snapshot header() {
+        nếu (mình.closed || mình.info[KEY_STORAGE_FREE] != 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        lsn = mình.info[KEY_STORAGE_LSN];
+        lặp(i = 0; i < 8; i++) { nếu (lsn[i] != 0) { ném ERR_STORAGE_CATALOG_CHAIN; }; };
+    };
+
+    hàm riêng tư validate snapshot lsn(a) {
+        lặp(i = 16; i < 24; i++) { nếu (a[i] != 0) { ném ERR_STORAGE_CATALOG_CHAIN; }; };
+    };
+
+    hàm công khai read overflow(id,total,limit = 0) {
+        nếu (loại của(total) != TYPE_INTEGER || total < 1 || total > 1048576) { ném ERR_PAGE_OVERFLOW; };
+        result = []; seen = [];
+        khi (id != 0) {
+            lặp(i = 0; i < độ dài(seen); i++) { nếu (seen[i] == id) { ném ERR_PAGE_OVERFLOW; }; };
+            thêm(seen,id);
+            a = mình.read raw(id);
+            part = page read overflow(a,id);
+            nếu (limit != 0) {
+                nếu (id >= limit) { ném ERR_STORAGE_CATALOG_CHAIN; };
+                mình.validate snapshot lsn(a);
+                next = 0;
+                nếu (độ dài(result)+độ dài(part[KEY_VALUE]) < total) { next = id+1; };
+                nếu (part[KEY_NEXT] != next) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            };
+            payload = part[KEY_VALUE];
+            nếu (độ dài(payload) > total - độ dài(result)) { ném ERR_PAGE_OVERFLOW; };
+            lặp(i = 0; i < độ dài(payload); i++) { thêm(result,payload[i]); };
+            id = part[KEY_NEXT];
+        };
+        nếu (độ dài(result) != total) { ném ERR_PAGE_OVERFLOW; };
+        trả về result;
+    };
+
+    // Immutable snapshots own every page in a contiguous chain extent.
+    hàm công khai read snapshot page(id,kind,limit) {
+        nếu ((kind != 1 && kind != 2) || id < 1 || id >= limit || limit > mình.page count()) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        a = mình.read slots(id);
+        nếu (a[4] != kind) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        mình.validate snapshot lsn(a);
+        records = page scan(a,id);
+        nếu (độ dài(records) != a[6]+a[7]*256) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        after = id+1;
+        lặp(i = 0; i < độ dài(records); i++) {
+            entry = records[i];
+            nếu (entry[KEY_STORAGE_GENERATION] != 1) { ném ERR_STORAGE_CATALOG_CHAIN; };
+            record = page read record(entry[KEY_VALUE]);
+            nếu (record[KEY_STORAGE_TAG] == 0) { entry[KEY_VALUE] = record[KEY_VALUE]; }
+            hoặc {
+                total = record[KEY_COUNT];
+                nếu (độ dài(records) != 1 || record[KEY_ROOT] != after) { ném ERR_STORAGE_CATALOG_CHAIN; };
+                after = after + làm tròn xuống((total+4063)/4064);
+                nếu (after > limit) { ném ERR_STORAGE_CATALOG_CHAIN; };
+                entry[KEY_VALUE] = mình.read overflow(record[KEY_ROOT],total,limit);
+            };
+            records[i] = entry;
+        };
+        next = scalar giải mã i32(a,12);
+        nếu (after == limit) {
+            nếu (next != 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        } hoặc {
+            nếu (next != after || độ dài(records) == 0) { ném ERR_STORAGE_CATALOG_CHAIN; };
+        };
+        trả về {KEY_ITEMS:records,KEY_NEXT:next};
+    };
+
+    hàm công khai read record(id,index,generation) {
+        a = mình.read slots(id);
+        nếu (a[4] != 2) { ném ERR_PAGE_TYPE; };
+        trả về mình.read envelope(page lookup(a,id,index,generation));
+    };
+
+    hàm công khai read envelope(envelope) {
+        nếu (mình.closed) { ném ERR_PAGE_READER_CLOSED; };
+        record = page read record(envelope);
+        nếu (record[KEY_STORAGE_TAG] == 0) { trả về record[KEY_VALUE]; };
+        trả về mình.read overflow(record[KEY_ROOT],record[KEY_COUNT]);
+    };
+
+    hàm riêng tư free next(id) {
+        nếu (id == 0) { trả về 0; };
+        nếu (id == mình.info[KEY_ROOT]) { ném ERR_PAGE_FREE_CHAIN; };
+        trả về page read free(mình.read raw(id),id);
+    };
+
+    // Floyd cycle detection keeps memory constant even for a large free-list.
+    hàm công khai validate free list() {
+        nếu (mình.closed) { ném ERR_PAGE_READER_CLOSED; };
+        id = mình.info[KEY_STORAGE_FREE]; fast = id; count = 0;
+        khi (id != 0) {
+            id = mình.free next(id);
+            fast = mình.free next(mình.free next(fast));
+            count = count + 1;
+            nếu (id != 0 && id == fast) { ném ERR_PAGE_FREE_CHAIN; };
+        };
+        trả về count;
+    };
+
+    hàm công khai close() {
+        mình.closed = đúng;
+        mình.cache = [];
+        trả về mình.file.đóng();
+    };
+};

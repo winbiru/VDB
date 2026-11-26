@@ -101,6 +101,9 @@ jobs:
           "$VPP" --version
           make VPP="$VPP" all build/vdb-studio build/vdb-server
           make VPP="$VPP" test
+          make VPP="$VPP" test-build test-reference test-storage
+          python3 tests/storage_migration.py
+          python3 tests/benchmark_storage.py --rows 1000 --repeats 2 --output build/storage-baseline.json
           make test-studio-state
           make VPP="$VPP" test-studio
       - name: Run VDB server protocol tests

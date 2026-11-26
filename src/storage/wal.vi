@@ -1,0 +1,333 @@
+// WAL v1 codec and sequential validation. No disk writes or durability claims.
+nhập ..constants.*;
+nhập scalar.*;
+nhập page.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.toán học.làm tròn xuống;
+
+hàm wal bytes(a,n) {
+    nếu (loại của(a) != TYPE_LIST) { ném ERR_WAL_BYTES; };
+    nếu (độ dài(a) != n) { ném ERR_WAL_BYTES; };
+    lặp(i = 0; i < n; i++) {
+        nếu (loại của(a[i]) != TYPE_INTEGER || a[i] < 0 || a[i] > 255) { ném ERR_WAL_BYTES; };
+    };
+};
+
+hàm wal zeros(n) {
+    a = []; lặp(i = 0; i < n; i++) { thêm(a,0); }; trả về a;
+};
+
+hàm wal slice(a,offset,n) {
+    b = []; lặp(i = 0; i < n; i++) { thêm(b,a[offset+i]); }; trả về b;
+};
+
+hàm wal put(a,offset,b) {
+    lặp(i = 0; i < độ dài(b); i++) { a[offset+i] = b[i]; };
+};
+
+hàm wal equal(a,b) {
+    nếu (độ dài(a) != độ dài(b)) { trả về sai; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { trả về sai; }; };
+    trả về đúng;
+};
+
+hàm wal zero(a) {
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != 0) { trả về sai; }; };
+    trả về đúng;
+};
+
+// LSN and sequence numbers remain exact even above the signed i32 range.
+hàm công khai wal compare(a,b) {
+    wal bytes(a,8); wal bytes(b,8);
+    lặp(i = 7; i >= 0; i--) {
+        nếu (a[i] < b[i]) { trả về -1; };
+        nếu (a[i] > b[i]) { trả về 1; };
+    };
+    trả về 0;
+};
+
+hàm công khai wal increment(a) {
+    wal bytes(a,8); b = wal slice(a,0,8);
+    lặp(i = 0; i < 8; i++) {
+        nếu (b[i] < 255) { b[i] = b[i]+1; trả về b; };
+        b[i] = 0;
+    };
+    ném ERR_WAL_SEQUENCE;
+};
+
+hàm wal verify crc(a,offset) {
+    nếu (!wal equal(wal slice(a,offset,4),page crc32(a,offset))) { ném ERR_WAL_CRC; };
+};
+
+hàm wal check uuid(uuid) {
+    wal bytes(uuid,16); nếu (wal zero(uuid)) { ném ERR_WAL_UUID; };
+};
+
+hàm công khai wal segment header(sequence,first,uuid,previous) {
+    wal bytes(sequence,8); wal bytes(first,8); wal bytes(previous,8); wal check uuid(uuid);
+    nếu (wal zero(first) || wal zero(sequence) || wal compare(wal increment(previous),sequence) != 0) { ném ERR_WAL_SEQUENCE; };
+    a = wal zeros(64);
+    wal put(a,0,[86,68,66,87,65,76,48,49]);
+    a[8] = 1; a[12] = 64;
+    wal put(a,16,sequence); wal put(a,24,first); wal put(a,32,uuid); wal put(a,48,previous);
+    wal put(a,56,page crc32(a,56));
+    trả về a;
+};
+
+hàm công khai wal read header(a) {
+    wal bytes(a,64); wal verify crc(a,56);
+    sequence = wal slice(a,16,8); first = wal slice(a,24,8);
+    uuid = wal slice(a,32,16); previous = wal slice(a,48,8);
+    // Canonical re-encoding checks magic, version, flags and all reserved bytes.
+    nếu (!wal equal(a,wal segment header(sequence,first,uuid,previous))) { ném ERR_WAL_HEADER; };
+    trả về {KEY_WAL_SEQUENCE:sequence,KEY_STORAGE_LSN:first,KEY_WAL_UUID:uuid,KEY_WAL_PREVIOUS:previous};
+};
+
+// Mutable superblock v2.0 extends the snapshot header with a database UUID.
+// Snapshot readers continue to reject this version.
+hàm công khai wal superblock(count,root,free,uuid,checkpoint) {
+    wal check uuid(uuid); wal bytes(checkpoint,8);
+    a = page superblock(count,root,free);
+    a[8] = 2; wal put(a,28,checkpoint); wal put(a,40,uuid);
+    wal put(a,36,page crc32(a,36));
+    trả về a;
+};
+
+hàm công khai wal read superblock(a) {
+    wal bytes(a,4096); wal verify crc(a,36);
+    count = scalar giải mã i32(a,16); root = scalar giải mã i32(a,20);
+    free = scalar giải mã i32(a,24); uuid = wal slice(a,40,16);
+    checkpoint = wal slice(a,28,8);
+    nếu (!wal equal(a,wal superblock(count,root,free,uuid,checkpoint))) { ném ERR_WAL_HEADER; };
+    trả về {KEY_COUNT:count,KEY_ROOT:root,KEY_STORAGE_FREE:free,KEY_WAL_UUID:uuid,KEY_STORAGE_LSN:checkpoint};
+};
+
+hàm wal validate image(a,id,lsn) {
+    wal bytes(a,4096);
+    nếu (id == 0) { wal read superblock(a); trả về; };
+    nếu (id < 1 || id > 524286 || !wal equal(wal slice(a,16,8),lsn)) { ném ERR_WAL_RECORD; };
+    nếu (a[4] >= 1 && a[4] <= 4) { page validate slots(a,id); }
+    hoặc nếu (a[4] == 5) { page read overflow(a,id); }
+    hoặc nếu (a[4] == 6) { page read free(a,id); }
+    hoặc { ném ERR_WAL_RECORD; };
+};
+
+// Copy rather than mutate caller's page. Assign its record LSN and recalculate CRC.
+hàm công khai wal stamp page(a,id,lsn) {
+    wal bytes(a,4096); wal bytes(lsn,8);
+    nếu (id < 1 || wal zero(lsn)) { ném ERR_WAL_RECORD; };
+    b = wal slice(a,0,4096);
+    // Reject a damaged original rather than laundering its checksum.
+    wal validate image(b,id,wal slice(b,16,8));
+    wal put(b,16,lsn); wal put(b,24,page crc32(b,24));
+    trả về b;
+};
+
+hàm wal validate record(kind,lsn,txid,id,payload) {
+    wal bytes(lsn,8); wal bytes(txid,8);
+    nếu (wal zero(lsn) || loại của(id) != TYPE_INTEGER || id < 0 || id > 524286 ||
+        loại của(kind) != TYPE_INTEGER || kind < 1 || kind > 5 || loại của(payload) != TYPE_LIST) { ném ERR_WAL_RECORD; };
+    nếu (kind == 5) {
+        nếu (!wal zero(txid) || id != 0) { ném ERR_WAL_RECORD; };
+        wal bytes(payload,12);
+        applied = wal slice(payload,0,8); count = scalar giải mã i32(payload,8);
+        nếu (wal compare(applied,lsn) >= 0 || count < 1 || count > 524287) { ném ERR_WAL_RECORD; };
+        trả về;
+    };
+    nếu (wal zero(txid) || wal compare(txid,lsn) > 0) { ném ERR_WAL_RECORD; };
+    nếu (kind == 2) {
+        nếu (wal compare(txid,lsn) == 0) { ném ERR_WAL_RECORD; };
+        wal validate image(payload,id,lsn); trả về;
+    };
+    nếu (id != 0) { ném ERR_WAL_RECORD; };
+    nếu (kind == 1) {
+        wal bytes(payload,0);
+        nếu (!wal equal(txid,lsn)) { ném ERR_WAL_RECORD; };
+    } hoặc nếu (kind == 4) {
+        wal bytes(payload,0);
+        nếu (wal equal(txid,lsn)) { ném ERR_WAL_RECORD; };
+    } hoặc {
+        wal bytes(payload,16);
+        images = scalar giải mã i32(payload,8); count = scalar giải mã i32(payload,12);
+        nếu (!wal equal(wal slice(payload,0,8),txid) || wal equal(txid,lsn) ||
+            images < 1 || count < images || count > 524287) { ném ERR_WAL_RECORD; };
+    };
+};
+
+hàm công khai wal record(kind,lsn,txid,id,payload) {
+    wal validate record(kind,lsn,txid,id,payload);
+    a = wal zeros(40+độ dài(payload));
+    wal put(a,0,scalar mã hóa i32(độ dài(a))); a[4] = kind;
+    wal put(a,8,lsn); wal put(a,16,txid);
+    wal put(a,24,scalar mã hóa i32(id)); wal put(a,28,scalar mã hóa i32(độ dài(payload)));
+    wal put(a,40,payload); wal put(a,32,page crc32(a,32));
+    trả về a;
+};
+
+hàm công khai wal read record(a) {
+    nếu (loại của(a) != TYPE_LIST) { ném ERR_WAL_RECORD; };
+    nếu (độ dài(a) < 40 || độ dài(a) > 4136) { ném ERR_WAL_RECORD; };
+    wal verify crc(a,32);
+    kind = a[4]; lsn = wal slice(a,8,8); txid = wal slice(a,16,8);
+    id = scalar giải mã i32(a,24); payload = wal slice(a,40,độ dài(a)-40);
+    nếu (scalar giải mã i32(a,0) != độ dài(a) || scalar giải mã i32(a,28) != độ dài(payload) ||
+        a[5] != 0 || a[6] != 0 || a[7] != 0 || scalar giải mã i32(a,36) != 0) { ném ERR_WAL_RECORD; };
+    wal validate record(kind,lsn,txid,id,payload);
+    trả về {KEY_TYPE:kind,KEY_STORAGE_LSN:lsn,KEY_WAL_TXID:txid,KEY_STORAGE_PAGE:id,KEY_VALUE:payload};
+};
+
+// Manifest identifies the published checkpoint, including its exact record offset.
+hàm công khai wal manifest(uuid,checkpoint,applied,count,sequence,offset) {
+    wal check uuid(uuid); wal bytes(checkpoint,8); wal bytes(applied,8); wal bytes(sequence,8);
+    nếu (wal zero(checkpoint) || wal zero(sequence) || wal compare(applied,checkpoint) >= 0 ||
+        loại của(count) != TYPE_INTEGER || count < 1 || count > 524287 ||
+        loại của(offset) != TYPE_INTEGER || offset < 64 || offset > 67108864-52) { ném ERR_WAL_MANIFEST; };
+    a = wal zeros(80);
+    wal put(a,0,[86,68,66,67,75,80,48,49]); a[8] = 1; a[12] = 80;
+    wal put(a,16,uuid); wal put(a,32,checkpoint); wal put(a,40,applied); wal put(a,48,sequence);
+    wal put(a,56,scalar mã hóa i32(count)); wal put(a,60,scalar mã hóa i32(offset));
+    wal put(a,64,page crc32(a,64)); trả về a;
+};
+
+hàm công khai wal read manifest(a) {
+    wal bytes(a,80); wal verify crc(a,64);
+    uuid = wal slice(a,16,16); checkpoint = wal slice(a,32,8); applied = wal slice(a,40,8);
+    sequence = wal slice(a,48,8); count = scalar giải mã i32(a,56); offset = scalar giải mã i32(a,60);
+    nếu (!wal equal(a,wal manifest(uuid,checkpoint,applied,count,sequence,offset))) { ném ERR_WAL_MANIFEST; };
+    trả về {KEY_WAL_UUID:uuid,KEY_STORAGE_LSN:checkpoint,KEY_WAL_APPLIED:applied,
+        KEY_WAL_SEQUENCE:sequence,KEY_COUNT:count,KEY_OFFSET:offset};
+};
+
+// Verify that the manifest points to a real CHECKPOINT record boundary in this segment.
+// Earlier records are checked structurally but their transactions are not replayed.
+hàm wal checkpoint offset(bytes,header,manifest) {
+    offset = manifest[KEY_OFFSET];
+    nếu (!wal equal(header[KEY_WAL_UUID],manifest[KEY_WAL_UUID]) ||
+        !wal equal(header[KEY_WAL_SEQUENCE],manifest[KEY_WAL_SEQUENCE]) ||
+        offset > độ dài(bytes)-52) { ném ERR_WAL_MANIFEST; };
+    position = 64; expected = header[KEY_STORAGE_LSN];
+    khi (position < offset) {
+        nếu (offset-position < 40) { ném ERR_WAL_MANIFEST; };
+        size = scalar giải mã i32(bytes,position);
+        nếu (size < 40 || size > 4136 || size > offset-position) { ném ERR_WAL_MANIFEST; };
+        record = wal read record(wal slice(bytes,position,size));
+        nếu (!wal equal(record[KEY_STORAGE_LSN],expected)) { ném ERR_WAL_SEQUENCE; };
+        expected = wal increment(expected); position = position+size;
+    };
+    record = wal read record(wal slice(bytes,offset,52));
+    nếu (record[KEY_TYPE] != 5 || !wal equal(record[KEY_STORAGE_LSN],expected) ||
+        !wal equal(expected,manifest[KEY_STORAGE_LSN])) { ném ERR_WAL_MANIFEST; };
+    payload = record[KEY_VALUE];
+    nếu (!wal equal(wal slice(payload,0,8),manifest[KEY_WAL_APPLIED]) ||
+        scalar giải mã i32(payload,8) != manifest[KEY_COUNT]) { ném ERR_WAL_MANIFEST; };
+    trả về offset;
+};
+
+// Check one chain from an explicitly supplied checkpoint baseline.
+// Committed image batches are returned only after the entire segment validates.
+// A failed scan poisons this reader; callers must discard its accumulated state.
+lớp công khai VDB WAL Validator {
+    hàm công khai khởi tạo(uuid,previous,first,count,applied,quota = 1024) {
+        wal check uuid(uuid); wal bytes(previous,8); wal bytes(first,8); wal bytes(applied,8);
+        nếu (wal zero(first) || wal compare(applied,first) >= 0 ||
+            loại của(count) != TYPE_INTEGER || count < 1 || count > 524287 ||
+            loại của(quota) != TYPE_INTEGER || quota < 1 || quota > 524287) { ném ERR_WAL_SEQUENCE; };
+        mình.uuid = wal slice(uuid,0,16); mình.sequence = wal slice(previous,0,8);
+        mình.expected = wal slice(first,0,8); mình.count = count;
+        mình.applied = wal slice(applied,0,8); mình.last commit = wal slice(applied,0,8);
+        mình.active = rỗng; mình.images = []; mình.seen = []; mình.quota = quota;
+        mình.failed = sai; mình.ended = sai; mình.started = sai;
+    };
+
+    hàm riêng tư accept record(record) {
+        lsn = record[KEY_STORAGE_LSN]; txid = record[KEY_WAL_TXID];
+        kind = record[KEY_TYPE]; id = record[KEY_STORAGE_PAGE]; payload = record[KEY_VALUE];
+        nếu (!wal equal(lsn,mình.expected)) { ném ERR_WAL_SEQUENCE; };
+        next = wal increment(lsn);
+        result = rỗng;
+        nếu (kind == 1) {
+            nếu (mình.active != rỗng) { ném ERR_WAL_TRANSACTION; };
+            mình.active = txid;
+        } hoặc nếu (kind == 5) {
+            applied = wal slice(payload,0,8);
+            // v1 checkpoints occur with writers blocked and all commits applied.
+            nếu (mình.active != rỗng || !wal equal(applied,mình.last commit) ||
+                wal compare(applied,mình.applied) < 0 || scalar giải mã i32(payload,8) != mình.count) { ném ERR_WAL_TRANSACTION; };
+            mình.applied = applied;
+        } hoặc {
+            nếu (mình.active == rỗng) { ném ERR_WAL_TRANSACTION; };
+            nếu (!wal equal(txid,mình.active)) { ném ERR_WAL_TRANSACTION; };
+            images = mình.images; seen = mình.seen;
+            nếu (kind == 2) {
+                n = độ dài(images);
+                nếu (n >= mình.quota) { ném ERR_WAL_TRANSACTION; };
+                nếu (n > 0) { nếu (images[n-1][KEY_STORAGE_PAGE] == 0) { ném ERR_WAL_TRANSACTION; }; };
+                lặp(i = 0; i < độ dài(seen); i++) { nếu (seen[i] == id) { ném ERR_WAL_TRANSACTION; }; };
+                nếu (id == 0) {
+                    header = wal read superblock(payload);
+                    nếu (!wal equal(header[KEY_WAL_UUID],mình.uuid)) { ném ERR_WAL_UUID; };
+                    nếu (wal compare(header[KEY_STORAGE_LSN],mình.applied) > 0) { ném ERR_WAL_TRANSACTION; };
+                };
+                thêm(seen,id); thêm(images,record); mình.seen = seen; mình.images = images;
+            } hoặc nếu (kind == 3) {
+                n = độ dài(images); count = scalar giải mã i32(payload,12);
+                nếu (n == 0 || n != scalar giải mã i32(payload,8) || count < mình.count) { ném ERR_WAL_TRANSACTION; };
+                nếu (images[n-1][KEY_STORAGE_PAGE] != 0) { ném ERR_WAL_TRANSACTION; };
+                header = wal read superblock(images[n-1][KEY_VALUE]);
+                nếu (header[KEY_COUNT] != count) { ném ERR_WAL_TRANSACTION; };
+                allocated = 0;
+                lặp(i = 0; i < n; i++) {
+                    page id = images[i][KEY_STORAGE_PAGE];
+                    nếu (page id >= count) { ném ERR_WAL_TRANSACTION; };
+                    nếu (page id >= mình.count) { allocated++; };
+                };
+                // Unique page IDs and the number of new pages prove complete allocation.
+                nếu (allocated != count-mình.count) { ném ERR_WAL_TRANSACTION; };
+                mình.count = count; mình.last commit = lsn;
+                result = {KEY_STORAGE_LSN:lsn,KEY_COUNT:count,KEY_ITEMS:images};
+                mình.active = rỗng; mình.images = []; mình.seen = [];
+            } hoặc {
+                mình.active = rỗng; mình.images = []; mình.seen = [];
+            };
+        };
+        mình.expected = next;
+        trả về result;
+    };
+
+    hàm công khai scan(bytes,final = sai,manifest bytes = rỗng) {
+        nếu (mình.failed || mình.ended) { ném ERR_WAL_SEQUENCE; };
+        thử {
+            nếu (loại của(bytes) != TYPE_LIST) { ném ERR_WAL_HEADER; };
+            nếu (độ dài(bytes) < 64 || độ dài(bytes) > 67108864) { ném ERR_WAL_HEADER; };
+            header = wal read header(wal slice(bytes,0,64));
+            nếu (!wal equal(header[KEY_WAL_UUID],mình.uuid)) { ném ERR_WAL_UUID; };
+            nếu (!wal equal(header[KEY_WAL_PREVIOUS],mình.sequence)) { ném ERR_WAL_SEQUENCE; };
+            position = 64; commits = []; torn = sai;
+            nếu (manifest bytes != rỗng) {
+                manifest = wal read manifest(manifest bytes);
+                nếu (mình.started || !wal equal(manifest[KEY_STORAGE_LSN],mình.expected) ||
+                    !wal equal(manifest[KEY_WAL_APPLIED],mình.applied) || manifest[KEY_COUNT] != mình.count) { ném ERR_WAL_MANIFEST; };
+                position = wal checkpoint offset(bytes,header,manifest);
+            } hoặc {
+                nếu (!wal equal(header[KEY_STORAGE_LSN],mình.expected)) { ném ERR_WAL_SEQUENCE; };
+            };
+            khi (position < độ dài(bytes)) {
+                remaining = độ dài(bytes)-position;
+                nếu (remaining < 40) { torn = đúng; thoát; };
+                size = scalar giải mã i32(bytes,position);
+                nếu (size < 40 || size > 4136) { ném ERR_WAL_RECORD; };
+                nếu (size > remaining) { torn = đúng; thoát; };
+                record = wal read record(wal slice(bytes,position,size));
+                committed = mình.accept record(record);
+                nếu (committed != rỗng) { thêm(commits,committed); };
+                position = position+size;
+            };
+            nếu (torn && !final) { ném ERR_WAL_TAIL; };
+            mình.sequence = header[KEY_WAL_SEQUENCE]; mình.ended = final; mình.started = đúng;
+            trả về {KEY_WAL_COMMITTED:commits,KEY_WAL_TORN:torn,KEY_OFFSET:position,
+                KEY_STORAGE_LSN:mình.expected,KEY_WAL_PENDING:mình.active,KEY_COUNT:mình.count};
+        } bắt lỗi(e) {
+            mình.failed = đúng; ném e;
+        };
+    };
+};
