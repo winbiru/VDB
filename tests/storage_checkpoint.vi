@@ -1,0 +1,85 @@
+nhập ..src.storage.io.*;
+nhập ..src.storage.page.*;
+nhập ..src.storage.page_transaction.*;
+nhập ..src.storage.wal.*;
+nhập ..src.storage.wal_checkpoint.*;
+nhập ..src.storage.wal_replay.*;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.nhập xuất.đường dẫn.đường dẫn tồn tại;
+nhập gói.nhập xuất.tệp thô.tệp thô xóa;
+
+hàm u64(n) { trả về [n,0,0,0,0,0,0,0]; };
+hàm equal bytes(a,b) {
+    nếu (độ dài(a) != độ dài(b)) { ném "checkpoint length mismatch"; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { ném "checkpoint byte mismatch"; }; };
+};
+
+hàm chính() {
+    dir = đọc biến môi trường("VDB_IO_TEST_DIR","");
+    nếu (dir == "") { ném "missing disposable directory"; };
+    lock = VDB Storage Lock(dir+"/lock");
+    path = dir+"/data"; manifest path = dir+"/manifest";
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    file = VDB Storage File(path,đúng);
+    file.write(0,wal superblock(1,0,0,uuid,u64(0))); file.sync();
+    tx = VDB Page Transaction(file);
+    id = tx.allocate slots(2); tx.insert(id,[11,22]);
+    lsn = tx.commit(dir+"/wal1",dir,u64(1),u64(1),u64(0),u64(0));
+    equal bytes(lsn,u64(4));
+    manifest = wal checkpoint new segment(file,dir+"/wal2",dir,manifest path,u64(2),u64(5),u64(1),lsn);
+    equal bytes(manifest,wal load manifest(manifest path));
+    info = wal read manifest(manifest);
+    nếu (info["offset"] != 64 || info["count"] != 2) { ném "checkpoint fields"; };
+    source = VDB Storage File(dir+"/wal2");
+    nếu (source.length() != 116) { ném "checkpoint record extent"; };
+    validator = VDB WAL Validator(uuid,u64(1),u64(5),2,u64(4));
+    result = validator.scan source(source,đúng,manifest,sai);
+    equal bytes(result["lsn"],u64(6)); source.close();
+
+    baseline = file.read(0,4096); old page = file.read(4096,4096);
+    tx = VDB Page Transaction(file);
+    tx.update(id,0,1,[33,44]);
+    lsn = tx.commit(dir+"/wal3",dir,u64(3),u64(6),u64(2),u64(4));
+    equal bytes(lsn,u64(9));
+    // Recover a disposable copy from the published checkpoint.
+    copy = VDB Storage File(dir+"/recovery",đúng);
+    copy.write(0,baseline); copy.write(4096,old page);
+    first = VDB Storage File(dir+"/wal2"); second = VDB Storage File(dir+"/wal3");
+    wal replay data file(copy,[first,second],uuid,u64(1),u64(5),2,u64(4),manifest);
+    equal bytes(copy.read(4096,4096),file.read(4096,4096));
+    wal replay data file(copy,[first,second],uuid,u64(1),u64(5),2,u64(4),manifest);
+    first.close(); second.close(); copy.close();
+
+    rejected = sai;
+    thử { wal checkpoint new segment(file,dir+"/wal2",dir,manifest path,u64(4),u64(10),u64(3),lsn); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "existing segment overwritten"; };
+    rejected = sai;
+    thử { wal checkpoint new segment(file,dir+"/backwards",dir,manifest path,u64(2),u64(4),u64(1),u64(3)); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || đường dẫn tồn tại(dir+"/backwards")) { ném "backwards manifest accepted"; };
+    stage = VDB Storage File(manifest path+".stage",đúng); stage.write(0,[7]); stage.close();
+    rejected = sai;
+    thử { wal checkpoint new segment(file,dir+"/blocked",dir,manifest path,u64(4),u64(10),u64(3),lsn); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || đường dẫn tồn tại(dir+"/blocked")) { ném "existing staging accepted"; };
+    equal bytes(wal load manifest(manifest path),manifest);
+
+    nếu (tệp thô xóa(manifest path+".stage") != 0) { ném "fixture staging cleanup"; };
+    replacement = wal checkpoint new segment(file,dir+"/wal4",dir,manifest path,u64(4),u64(10),u64(3),lsn);
+    equal bytes(replacement,wal load manifest(manifest path));
+    info = wal read manifest(replacement);
+    equal bytes(info["lsn"],u64(10)); equal bytes(info["applied"],u64(9));
+    nếu (!đường dẫn tồn tại(dir+"/wal1") || !đường dẫn tồn tại(dir+"/wal2") || !đường dẫn tồn tại(dir+"/wal3")) { ném "checkpoint removed old WAL"; };
+    foreign = VDB Storage File(dir+"/foreign",đúng);
+    foreign.write(0,wal superblock(1,0,0,[2,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],u64(0)));
+    rejected = sai;
+    thử { wal checkpoint new segment(foreign,dir+"/foreignwal",dir,manifest path,u64(5),u64(11),u64(4),lsn); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || đường dẫn tồn tại(dir+"/foreignwal")) { ném "foreign UUID accepted"; };
+    foreign.close();
+    equal bytes(wal load manifest(manifest path),replacement);
+
+    // Use another manifest name for a malformed-manifest check.
+    bad = VDB Storage File(dir+"/bad",đúng); bad.write(0,[1,2,3]); bad.close();
+    rejected = sai; thử { wal load manifest(dir+"/bad"); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "truncated manifest accepted"; };
+    file.close(); lock.close();
+    in "Storage checkpoint publication, reopen and repeated recovery: PASS";
+};

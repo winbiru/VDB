@@ -1,0 +1,83 @@
+// Checkpoint publication under the exclusive database lock. The caller has
+// applied and verified the entire preceding chain and supplies its last COMMIT
+// LSN and next segment/record numbers. Older WAL files are retained.
+nhập ..constants.*;
+nhập io.*;
+nhập wal.*;
+nhập wal_file.*;
+nhập scalar.*;
+nhập gói.nhập xuất.tệp.đổi tên tệp;
+nhập gói.nhập xuất.đường dẫn.đường dẫn loại posix;
+nhập gói.nhập xuất.đường dẫn.đường dẫn cha;
+
+hàm công khai wal load manifest(path) {
+    file = VDB Storage File(path);
+    thử {
+        nếu (file.length() != 80) { ném ERR_WAL_MANIFEST; };
+        bytes = file.read(0,80); wal read manifest(bytes); file.close();
+        trả về bytes;
+    } bắt lỗi(e) {
+        thử { file.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+};
+
+hàm công khai wal checkpoint new segment(data,path,directory,manifest path,sequence,first,previous,applied) {
+    stage = manifest path+STORAGE_STAGE_SUFFIX;
+    nếu (đường dẫn cha(path) != directory || đường dẫn cha(manifest path) != directory ||
+        path == manifest path || path == stage || path+STORAGE_STAGE_SUFFIX == manifest path ||
+        (đường dẫn loại posix(path,sai) >= 0) || (đường dẫn loại posix(path+STORAGE_STAGE_SUFFIX,sai) >= 0) || (đường dẫn loại posix(stage,sai) >= 0)) { ném ERR_WAL_PUBLISH; };
+    data.require writable();
+    info = wal read superblock(data.read(0,4096)); count = info[KEY_COUNT]; uuid = info[KEY_WAL_UUID];
+    nếu (data.length() != count*4096) { ném ERR_PAGE_FILE_SIZE; };
+    nếu (wal compare(applied,info[KEY_STORAGE_LSN]) < 0) { ném ERR_WAL_MANIFEST; };
+    nếu ((đường dẫn loại posix(manifest path,sai) >= 0)) {
+        old = wal read manifest(wal load manifest(manifest path));
+        lặp(i = 0; i < 16; i++) { nếu (old[KEY_WAL_UUID][i] != uuid[i]) { ném ERR_WAL_UUID; }; };
+        nếu (wal compare(old[KEY_WAL_SEQUENCE],previous) > 0 || wal compare(old[KEY_STORAGE_LSN],first) >= 0 ||
+            wal compare(old[KEY_WAL_APPLIED],applied) > 0 || old[KEY_COUNT] > count) { ném ERR_WAL_MANIFEST; };
+    };
+    manifest = wal manifest(uuid,first,applied,count,sequence,64);
+    payload = [];
+    lặp(i = 0; i < 8; i++) { thêm(payload,applied[i]); };
+    bytes = scalar mã hóa i32(count); lặp(i = 0; i < 4; i++) { thêm(payload,bytes[i]); };
+    record = wal record(5,first,[0,0,0,0,0,0,0,0],0,payload);
+    wal segment header(sequence,first,uuid,previous);
+    wal increment(first);
+    // Every committed page must be durable before the checkpoint record.
+    data.sync();
+    writer = VDB WAL Segment Writer(path,directory,sequence,first,uuid,previous);
+    thử {
+        nếu (writer.append(record) != 64) { ném ERR_WAL_MANIFEST; };
+        writer.sync(); writer.close();
+    } bắt lỗi(e) {
+        thử { writer.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+    source = VDB Storage File(path);
+    thử {
+        validator = VDB WAL Validator(uuid,previous,first,count,applied);
+        result = validator.scan source(source,đúng,manifest,sai);
+        nếu (result[KEY_WAL_TORN] || result[KEY_WAL_PENDING] != rỗng || result[KEY_OFFSET] != 116 ||
+            wal compare(result[KEY_STORAGE_LSN],wal increment(first)) != 0) { ném ERR_WAL_MANIFEST; };
+        source.close();
+    } bắt lỗi(e) {
+        thử { source.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+
+    // Keep the old manifest until the replacement has been written and
+    // synced. Rename is atomic in the same directory. A directory sync
+    // failure leaves the publication uncertain; no WAL is reclaimed here.
+    file = VDB Storage File(stage,đúng);
+    thử {
+        nếu (file.length() != 0) { ném ERR_WAL_PUBLISH; };
+        file.write(0,manifest); file.sync(); file.close();
+        đổi tên tệp(stage,manifest path);
+        storage sync directory(directory);
+    } bắt lỗi(e) {
+        thử { file.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+    trả về manifest;
+};

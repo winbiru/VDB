@@ -91,8 +91,37 @@ build/vdb-migrate-binary: $(SOURCES) $(BUILD_INPUTS)
 build/vdb-storage-wal: tests/storage_wal.vi $(wildcard src/storage/*.vi) src/constants.vi $(BUILD_INPUTS)
 	$(BUILD_NATIVE) tests/storage_wal.vi
 
-test-storage: build/vdb-storage-scalar build/vdb-storage-page build/vdb-storage-heap build/vdb-storage-wal
+build/vdb-storage-io: tests/storage_io.vi $(wildcard src/storage/*.vi) src/constants.vi $(BUILD_INPUTS)
+	$(BUILD_NATIVE) tests/storage_io.vi
+
+build/vdb-storage-checkpoint: tests/storage_checkpoint.vi $(wildcard src/storage/*.vi) src/constants.vi $(BUILD_INPUTS)
+	$(BUILD_NATIVE) tests/storage_checkpoint.vi
+
+build/vdb-storage-create: tests/storage_create.vi $(wildcard src/storage/*.vi) src/constants.vi $(BUILD_INPUTS)
+	$(BUILD_NATIVE) tests/storage_create.vi
+
+build/vdb-storage-database: tests/storage_database.vi $(wildcard src/storage/*.vi) src/constants.vi $(BUILD_INPUTS)
+	$(BUILD_NATIVE) tests/storage_database.vi
+
+build/vdb-storage-transaction: tests/storage_transaction.vi $(wildcard src/storage/*.vi) src/constants.vi $(BUILD_INPUTS)
+	$(BUILD_NATIVE) tests/storage_transaction.vi
+
+.PHONY: test-storage-io test-storage-io-raw
+test-storage-io: build/vdb-storage-io
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; VDB_IO_TEST_DIR="$$tmp" ./build/vdb-storage-io
+	python3 tests/storage_io_fault.py
+	python3 tests/storage_io_lock.py
+
+# Independent raw I/O and offline replay diagnostics.
+test-storage-io-raw: build/vdb-storage-io
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; VDB_IO_TEST_DIR="$$tmp" VDB_IO_TEST_MODE=raw ./build/vdb-storage-io; VDB_IO_TEST_DIR="$$tmp" VDB_IO_TEST_MODE=replay ./build/vdb-storage-io
+	python3 tests/storage_io_fault.py --raw-only
+
+test-storage: test-storage-io build/vdb-storage-scalar build/vdb-storage-page build/vdb-storage-heap build/vdb-storage-wal build/vdb-storage-transaction build/vdb-storage-checkpoint build/vdb-storage-database build/vdb-storage-create
 	./build/vdb-storage-wal
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; VDB_IO_TEST_DIR="$$tmp" ./build/vdb-storage-transaction
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; VDB_IO_TEST_DIR="$$tmp" ./build/vdb-storage-checkpoint
+	python3 tests/storage_database_runner.py database create
 	./build/vdb-storage-scalar
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; VDB_PAGE_TEST_FILE="$$tmp/page.vdb" ./build/vdb-storage-page
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; VDB_PAGE_TEST_FILE="$$tmp/heap.vdb" ./build/vdb-storage-heap
@@ -131,7 +160,7 @@ test-server: all build/vdb-server build/vdb-server-wire-bytes build/vdb-native-c
 	python3 tests/server_protocol.py
 
 clean:
-	rm -f "$(BUILD)" build/vdb-studio build/vdb-server build/vdb-server-wire-bytes build/vdb-native-client-example build/vdb-native-params-test build/vdbc-offline build/vdbc-integration build/vdbc-application build/vdb-storage-scalar build/vdb-storage-page build/vdb-storage-heap build/vdb-storage-wal build/vdb-migrate-binary
+	rm -f "$(BUILD)" build/vdb-studio build/vdb-server build/vdb-server-wire-bytes build/vdb-native-client-example build/vdb-native-params-test build/vdbc-offline build/vdbc-integration build/vdbc-application build/vdb-storage-scalar build/vdb-storage-page build/vdb-storage-heap build/vdb-storage-wal build/vdb-storage-io build/vdb-storage-transaction build/vdb-storage-checkpoint build/vdb-storage-database build/vdb-storage-create build/vdb-migrate-binary
 	rm -rf "$(MAC_APP)"
 
 .PHONY: release release-vdb release-vdbc test-release test-release-vdb test-release-vdbc

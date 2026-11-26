@@ -434,3 +434,21 @@ hằng KEY_WAL_COMMITTED = "committed";
 hằng KEY_WAL_PENDING = "pending";
 hằng KEY_WAL_APPLIED = "applied";
 hằng ERR_WAL_MANIFEST = "VDB WAL: manifest checkpoint không hợp lệ";
+
+// Exact offset I/O for experimental mutable storage.
+hằng ERR_STORAGE_IO_RANGE = "VDB storage: offset hoặc kích thước I/O không hợp lệ";
+hằng ERR_STORAGE_IO_OPEN = "VDB storage: không thể mở file";
+hằng ERR_STORAGE_IO_READ = "VDB storage: lỗi đọc file";
+hằng ERR_STORAGE_IO_WRITE = "VDB storage: lỗi ghi file";
+hằng ERR_STORAGE_IO_SYNC = "VDB storage: lỗi đồng bộ file hoặc thư mục";
+hằng ERR_STORAGE_IO_CLOSE = "VDB storage: lỗi đóng file";
+hằng ERR_STORAGE_IO_STATE = "VDB storage: file đã đóng, chỉ đọc hoặc I/O đã thất bại";
+hằng ERR_STORAGE_IO_LOCK = "VDB storage: không lấy được khóa file";
+hằng KEY_STORAGE_ERRNO = "errno";
+hằng STORAGE_STAGE_SUFFIX = ".stage";
+hằng ERR_WAL_PUBLISH = "VDB WAL: không thể công bố segment mới";
+hằng STORAGE_DATABASE_DATA = "data.vdb";
+hằng STORAGE_DATABASE_LOCK = "writer.lock";
+hằng STORAGE_DATABASE_MANIFEST = "checkpoint";
+hằng STORAGE_WAL_PREFIX = "wal-";
+hằng STORAGE_HEX_DIGITS = "0123456789abcdef";

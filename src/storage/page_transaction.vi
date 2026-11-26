@@ -1,0 +1,181 @@
+// Private no-steal page buffer. Caller owns the database lock and has
+// recovered the previous WAL chain. No data file writes until commit.
+nhập ..constants.*;
+nhập page.*;
+nhập scalar.*;
+nhập wal.*;
+nhập wal_file.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+
+lớp công khai VDB Page Transaction {
+    hàm công khai khởi tạo(file,quota = 1024) {
+        nếu (loại của(quota) != TYPE_INTEGER || quota < 1 || quota > 1024) { ném ERR_WAL_TRANSACTION; };
+        file.require writable();
+        mình.file = file; mình.original = file.read(0,4096);
+        info = wal read superblock(mình.original);
+        mình.baseline = info[KEY_COUNT]; mình.count = mình.baseline;
+        nếu (file.length() != mình.count*4096) { ném ERR_PAGE_FILE_SIZE; };
+        mình.root = info[KEY_ROOT]; mình.free = info[KEY_STORAGE_FREE];
+        mình.uuid = info[KEY_WAL_UUID]; mình.checkpoint = info[KEY_STORAGE_LSN];
+        mình.quota = quota; mình.dirty = []; mình.closed = sai;
+        mình.validate roots();
+    };
+
+    hàm riêng tư require active() {
+        nếu (mình.closed) { ném ERR_STORAGE_IO_STATE; };
+    };
+
+    hàm riêng tư copy bytes(a) {
+        b = []; lặp(i = 0; i < độ dài(a); i++) { thêm(b,a[i]); }; trả về b;
+    };
+
+    hàm riêng tư dirty index(id) {
+        lặp(i = 0; i < độ dài(mình.dirty); i++) {
+            nếu (mình.dirty[i][KEY_STORAGE_PAGE] == id) { trả về i; };
+        };
+        trả về -1;
+    };
+
+    hàm riêng tư validate page(a,id,count) {
+        nếu (loại của(a) != TYPE_LIST || độ dài(a) != 4096) { ném ERR_PAGE_SIZE; };
+        kind = a[4];
+        nếu (kind >= 1 && kind <= 4) { page validate slots(a,id); }
+        hoặc nếu (kind == 5) { page read overflow(a,id); }
+        hoặc nếu (kind == 6) { page read free(a,id); }
+        hoặc { ném ERR_PAGE_TYPE; };
+        next = scalar giải mã i32(a,12);
+        nếu (next < 0 || next >= count || next == id) { ném ERR_PAGE_OUTSIDE_FILE; };
+    };
+
+    hàm riêng tư store(id,a,count) {
+        mình.validate page(a,id,count);
+        index = mình.dirty index(id); dirty = mình.dirty;
+        entry = {KEY_STORAGE_PAGE:id,KEY_VALUE:mình.copy bytes(a)};
+        nếu (index < 0) {
+            nếu (độ dài(dirty)+1 >= mình.quota) { ném ERR_WAL_TRANSACTION; };
+            thêm(dirty,entry);
+        } hoặc { dirty[index] = entry; };
+        mình.dirty = dirty;
+    };
+
+    hàm công khai read page(id) {
+        mình.require active();
+        nếu (loại của(id) != TYPE_INTEGER || id < 1 || id >= mình.count) { ném ERR_PAGE_OUTSIDE_FILE; };
+        index = mình.dirty index(id);
+        nếu (index >= 0) { trả về mình.copy bytes(mình.dirty[index][KEY_VALUE]); };
+        nếu (id >= mình.baseline) { ném ERR_WAL_TRANSACTION; };
+        a = mình.file.read(id*4096,4096); mình.validate page(a,id,mình.count);
+        trả về a;
+    };
+
+    hàm riêng tư free next(id) {
+        nếu (id == 0) { trả về 0; };
+        nếu (id == mình.root) { ném ERR_PAGE_FREE_CHAIN; };
+        trả về page read free(mình.read page(id),id);
+    };
+
+    hàm riêng tư validate roots() {
+        nếu (mình.root != 0) {
+            root page = mình.read page(mình.root);
+            nếu (root page[4] != 1) { ném ERR_PAGE_TYPE; };
+        };
+        id = mình.free; fast = id;
+        khi (id != 0) {
+            id = mình.free next(id); fast = mình.free next(mình.free next(fast));
+            nếu (id != 0 && id == fast) { ném ERR_PAGE_FREE_CHAIN; };
+        };
+    };
+
+    hàm công khai page count() { mình.require active(); trả về mình.count; };
+    hàm công khai free head() { mình.require active(); trả về mình.free; };
+    hàm công khai catalog root() { mình.require active(); trả về mình.root; };
+
+    hàm riêng tư allocation id(reuse) {
+        nếu (reuse && mình.free != 0) { trả về mình.free; };
+        nếu (mình.count >= 524287) { ném ERR_PAGE_COUNT; };
+        trả về mình.count;
+    };
+
+    hàm riêng tư install allocation(id,a) {
+        count = mình.count; free = mình.free;
+        nếu (id == count) { count++; }
+        hoặc { free = mình.free next(id); };
+        mình.store(id,a,count);
+        mình.count = count; mình.free = free;
+    };
+
+    hàm công khai allocate slots(kind) {
+        mình.require active();
+        nếu (loại của(kind) != TYPE_INTEGER || kind < 1 || kind > 4) { ném ERR_PAGE_TYPE; };
+        // Heap/catalog RID generations are local to a page. Always extend
+        // for these types until the format carries a page incarnation.
+        id = mình.allocation id(kind >= 3);
+        mình.install allocation(id,page new slots(id,kind)); trả về id;
+    };
+
+    hàm công khai allocate overflow(next,payload) {
+        mình.require active();
+        nếu (next != 0) {
+            next page = mình.read page(next);
+            nếu (next page[4] != 5) { ném ERR_PAGE_OVERFLOW; };
+        };
+        id = mình.allocation id(đúng);
+        mình.install allocation(id,page new overflow(id,next,payload)); trả về id;
+    };
+
+    hàm công khai set catalog root(id) {
+        mình.require active();
+        nếu (id != 0) {
+            a = mình.read page(id); nếu (a[4] != 1) { ném ERR_PAGE_TYPE; };
+        };
+        mình.root = id;
+    };
+
+    hàm công khai insert(id,record) {
+        a = mình.read page(id); result = page insert(a,id,record);
+        mình.store(id,result[KEY_STORAGE_PAGE],mình.count);
+        trả về {KEY_STORAGE_PAGE:id,KEY_STORAGE_SLOT:result[KEY_STORAGE_SLOT],KEY_STORAGE_GENERATION:result[KEY_STORAGE_GENERATION]};
+    };
+
+    hàm công khai update(id,slot,generation,record) {
+        a = mình.read page(id); mình.store(id,page update(a,id,slot,generation,record),mình.count);
+    };
+
+    hàm công khai delete(id,slot,generation) {
+        a = mình.read page(id); mình.store(id,page delete(a,id,slot,generation),mình.count);
+    };
+
+    hàm công khai link slots(id,next) {
+        a = mình.read page(id);
+        nếu (next != 0) {
+            b = mình.read page(next); nếu (b[4] != a[4]) { ném ERR_PAGE_TYPE; };
+        };
+        mình.store(id,page link slots(a,id,next),mình.count);
+    };
+
+    // Caller must have detached every incoming heap/index/catalog/overflow
+    // reference in this transaction. Root and live heap/catalog records
+    // are protected here; global reachability is a higher-level invariant.
+    hàm công khai reclaim(id) {
+        a = mình.read page(id);
+        nếu (id == mình.root || a[4] == 6) { ném ERR_PAGE_FREE_CHAIN; };
+        nếu (a[4] == 1 || a[4] == 2) {
+            nếu (độ dài(page scan(a,id)) != 0) { ném ERR_PAGE_FREE_CHAIN; };
+        };
+        mình.store(id,page new free(id,mình.free),mình.count); mình.free = id;
+    };
+
+    hàm công khai rollback() { mình.dirty = []; mình.closed = đúng; };
+
+    hàm công khai commit(path,directory,sequence,first,previous,applied) {
+        mình.require active(); mình.validate roots();
+        nếu (mình.file.length() != mình.baseline*4096) { ném ERR_PAGE_FILE_SIZE; };
+        actual = mình.file.read(0,4096);
+        lặp(i = 0; i < 4096; i++) { nếu (actual[i] != mình.original[i]) { ném ERR_WAL_TRANSACTION; }; };
+        header = wal superblock(mình.count,mình.root,mình.free,mình.uuid,mình.checkpoint);
+        // A failed publication can have a committed outcome. Close this
+        // transaction even on failure, requiring recovery before retry.
+        mình.closed = đúng;
+        trả về wal commit new segment(mình.file,path,directory,sequence,first,previous,applied,mình.dirty,header,mình.quota);
+    };
+};

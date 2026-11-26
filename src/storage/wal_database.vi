@@ -1,0 +1,213 @@
+// Experimental mutable database owner for a dedicated POSIX directory.
+// Opens only from a published checkpoint. Retains all WAL and repairs
+// incomplete final records under the exclusive lock before exposing writes.
+nhập ..constants.*;
+nhập io.*;
+nhập page_transaction.*;
+nhập wal.*;
+nhập wal_replay.*;
+nhập wal_checkpoint.*;
+nhập wal_file.*;
+nhập wal_repair.*;
+nhập gói.nhập xuất.đường dẫn.*;
+nhập gói.nhập xuất.thư mục.liệt kê thư mục;
+nhập gói.văn bản.chuỗi.bắt đầu bằng;
+nhập gói.lõi.toán học.làm tròn xuống;
+
+hàm công khai wal database segment name(sequence) {
+    wal compare(sequence,sequence);
+    name = STORAGE_WAL_PREFIX;
+    lặp(i = 7; i >= 0; i--) {
+        high = làm tròn xuống(sequence[i]/16);
+        name = name+STORAGE_HEX_DIGITS[high]+STORAGE_HEX_DIGITS[sequence[i]-high*16];
+    };
+    trả về name;
+};
+
+hàm storage database sequence(name) {
+    nếu (độ dài(name) != 20) { ném ERR_WAL_SEQUENCE; };
+    sequence = [];
+    lặp(i = 0; i < 8; i++) {
+        value = 0;
+        lặp(j = 0; j < 2; j++) {
+            digit = -1;
+            lặp(k = 0; k < 16; k++) {
+                nếu (name[4+(7-i)*2+j] == STORAGE_HEX_DIGITS[k]) { digit = k; thoát; };
+            };
+            nếu (digit < 0) { ném ERR_WAL_SEQUENCE; };
+            value = value*16+digit;
+        };
+        thêm(sequence,value);
+    };
+    trả về sequence;
+};
+
+hàm storage database regular(path) {
+    nếu (đường dẫn loại posix(path,sai) != 8) { ném ERR_WAL_PUBLISH; };
+};
+
+lớp công khai VDB WAL Database {
+    hàm công khai khởi tạo(directory) {
+        mình.directory = đường dẫn chuẩn(directory);
+        mình.data path = đường dẫn nối(mình.directory,STORAGE_DATABASE_DATA);
+        mình.lock path = đường dẫn nối(mình.directory,STORAGE_DATABASE_LOCK);
+        mình.manifest path = đường dẫn nối(mình.directory,STORAGE_DATABASE_MANIFEST);
+        mình.data = rỗng; mình.lock = rỗng; mình.tx = rỗng;
+        mình.closed = sai; mình.failed = sai;
+        storage database regular(mình.data path);
+        storage database regular(mình.manifest path);
+        nếu (đường dẫn cùng tệp(mình.data path,mình.manifest path)) { ném ERR_WAL_PUBLISH; };
+        nếu (đường dẫn loại posix(mình.lock path,sai) >= 0) {
+            storage database regular(mình.lock path);
+            nếu (đường dẫn cùng tệp(mình.lock path,mình.data path) ||
+                đường dẫn cùng tệp(mình.lock path,mình.manifest path)) { ném ERR_WAL_PUBLISH; };
+        };
+        mình.lock = VDB Storage Lock(mình.lock path);
+        thử {
+            mình.data = VDB Storage File(mình.data path,đúng);
+            mình.recover();
+        } bắt lỗi(e) {
+            thử { mình.close(); } bắt lỗi(close error) {};
+            ném e;
+        };
+    };
+
+    hàm riêng tư require open() {
+        nếu (mình.closed || mình.failed) { ném ERR_STORAGE_IO_STATE; };
+    };
+
+    hàm riêng tư require transaction() {
+        mình.require open();
+        nếu (mình.tx == rỗng) { ném ERR_WAL_TRANSACTION; };
+    };
+
+    hàm riêng tư recover(allow repair = đúng) {
+        nếu (đường dẫn loại posix(mình.manifest path+STORAGE_STAGE_SUFFIX,sai) >= 0) { ném ERR_WAL_PUBLISH; };
+        manifest = wal load manifest(mình.manifest path);
+        info = wal read manifest(manifest);
+        names = liệt kê thư mục(mình.directory);
+        sources = [];
+        thử {
+            previous = rỗng;
+            lặp(i = 0; i < độ dài(names); i++) {
+                name = names[i];
+                nếu (!bắt đầu bằng(name,STORAGE_WAL_PREFIX)) { bỏ qua; };
+                sequence = storage database sequence(name);
+                nếu (wal compare(sequence,info[KEY_WAL_SEQUENCE]) < 0) { bỏ qua; };
+                nếu (độ dài(sources) >= 128) { ném ERR_WAL_SEQUENCE; };
+                path = đường dẫn nối(mình.directory,name);
+                storage database regular(path);
+                nếu (đường dẫn cùng tệp(path,mình.data path) || đường dẫn cùng tệp(path,mình.manifest path) ||
+                    đường dẫn cùng tệp(path,mình.lock path)) { ném ERR_WAL_PUBLISH; };
+                source = VDB Storage File(path,đúng);
+                thêm(sources,source);
+                header = wal read header(source.read(0,64));
+                nếu (wal compare(header[KEY_WAL_SEQUENCE],sequence) != 0) { ném ERR_WAL_SEQUENCE; };
+                nếu (previous == rỗng) {
+                    nếu (wal compare(sequence,info[KEY_WAL_SEQUENCE]) != 0) { ném ERR_WAL_MANIFEST; };
+                    previous = header[KEY_WAL_PREVIOUS];
+                };
+            };
+            nếu (độ dài(sources) == 0) { ném ERR_WAL_MANIFEST; };
+            validator = VDB WAL Validator(info[KEY_WAL_UUID],previous,info[KEY_STORAGE_LSN],info[KEY_COUNT],info[KEY_WAL_APPLIED]);
+            result = rỗng;
+            lặp(i = 0; i < độ dài(sources); i++) {
+                baseline = rỗng; nếu (i == 0) { baseline = manifest; };
+                result = validator.scan source(sources[i],i == độ dài(sources)-1,baseline,sai);
+            };
+            nếu (result[KEY_WAL_TORN] || result[KEY_WAL_PENDING] != rỗng) {
+                nếu (!allow repair) { ném ERR_WAL_TAIL; };
+                // The complete chain has validated; repair only its last file.
+                last = độ dài(sources)-1;
+                tail path = đường dẫn nối(mình.directory,wal database segment name(result[KEY_WAL_SEQUENCE]));
+                nếu (result[KEY_WAL_TORN]) {
+                    wal repair torn tail(sources[last],tail path,mình.directory,result);
+                    sources[last] = VDB Storage File(tail path,đúng);
+                };
+                nếu (result[KEY_WAL_PENDING] != rỗng) {
+                    record = wal record(4,result[KEY_STORAGE_LSN],result[KEY_WAL_PENDING],0,[]);
+                    nếu (sources[last].length() <= 67108864-độ dài(record)) {
+                        sources[last].write(result[KEY_OFFSET],record);
+                        sources[last].sync();
+                    } hoặc {
+                        nếu (độ dài(sources) >= 128) { ném ERR_WAL_SEQUENCE; };
+                        sequence = wal increment(result[KEY_WAL_SEQUENCE]);
+                        path = đường dẫn nối(mình.directory,wal database segment name(sequence));
+                        writer = VDB WAL Segment Writer(path,mình.directory,sequence,result[KEY_STORAGE_LSN],info[KEY_WAL_UUID],result[KEY_WAL_SEQUENCE]);
+                        thử { writer.append(record); writer.sync(); writer.close(); }
+                        bắt lỗi(e) { thử { writer.close(); } bắt lỗi(close error) {}; ném e; };
+                    };
+                };
+                lặp(i = 0; i < độ dài(sources); i++) { sources[i].close(); };
+                // Reopen the repaired chain and validate again before replay.
+                mình.recover(sai);
+                trả về;
+            };
+            // A complete COMMIT can survive a process kill before its fsync.
+            // Make the validated WAL durable before any physical redo.
+            lặp(i = 0; i < độ dài(sources); i++) { sources[i].sync(); };
+            storage sync directory(mình.directory);
+            wal replay data file(mình.data,sources,info[KEY_WAL_UUID],previous,info[KEY_STORAGE_LSN],info[KEY_COUNT],info[KEY_WAL_APPLIED],manifest);
+            check = VDB Page Transaction(mình.data); check.rollback();
+            mình.sequence = result[KEY_WAL_SEQUENCE];
+            mình.next = result[KEY_STORAGE_LSN];
+            mình.applied = result[KEY_WAL_APPLIED];
+            mình.segments = độ dài(sources);
+        } bắt lỗi(e) {
+            lặp(i = 0; i < độ dài(sources); i++) { thử { sources[i].close(); } bắt lỗi(close error) {}; };
+            ném e;
+        };
+        lặp(i = 0; i < độ dài(sources); i++) { sources[i].close(); };
+    };
+
+    hàm công khai begin(quota = 1024) {
+        mình.require open();
+        nếu (mình.tx != rỗng) { ném ERR_WAL_TRANSACTION; };
+        mình.tx = VDB Page Transaction(mình.data,quota);
+    };
+    hàm công khai read page(id) { mình.require transaction(); trả về mình.tx.read page(id); };
+    hàm công khai allocate slots(kind) { mình.require transaction(); trả về mình.tx.allocate slots(kind); };
+    hàm công khai allocate overflow(next,payload) { mình.require transaction(); trả về mình.tx.allocate overflow(next,payload); };
+    hàm công khai insert(id,record) { mình.require transaction(); trả về mình.tx.insert(id,record); };
+    hàm công khai update(id,slot,generation,record) { mình.require transaction(); mình.tx.update(id,slot,generation,record); };
+    hàm công khai delete(id,slot,generation) { mình.require transaction(); mình.tx.delete(id,slot,generation); };
+    hàm công khai link slots(id,next) { mình.require transaction(); mình.tx.link slots(id,next); };
+    hàm công khai reclaim(id) { mình.require transaction(); mình.tx.reclaim(id); };
+    hàm công khai set catalog root(id) { mình.require transaction(); mình.tx.set catalog root(id); };
+    hàm công khai rollback() { mình.require transaction(); mình.tx.rollback(); mình.tx = rỗng; };
+
+    hàm công khai commit() {
+        mình.require transaction();
+        nếu (mình.segments >= 127) { ném ERR_WAL_SEQUENCE; };
+        sequence = wal increment(mình.sequence);
+        path = đường dẫn nối(mình.directory,wal database segment name(sequence));
+        mình.failed = đúng;
+        lsn = mình.tx.commit(path,mình.directory,sequence,mình.next,mình.sequence,mình.applied);
+        mình.sequence = sequence; mình.next = wal increment(lsn); mình.applied = lsn;
+        mình.segments = mình.segments+1; mình.tx = rỗng; mình.failed = sai;
+        trả về lsn;
+    };
+
+    hàm công khai checkpoint() {
+        mình.require open();
+        nếu (mình.tx != rỗng) { ném ERR_WAL_TRANSACTION; };
+        sequence = wal increment(mình.sequence);
+        path = đường dẫn nối(mình.directory,wal database segment name(sequence));
+        mình.failed = đúng;
+        manifest = wal checkpoint new segment(mình.data,path,mình.directory,mình.manifest path,sequence,mình.next,mình.sequence,mình.applied);
+        mình.sequence = sequence; mình.next = wal increment(mình.next); mình.segments = 1; mình.failed = sai;
+        trả về manifest;
+    };
+
+    hàm công khai close() {
+        nếu (mình.closed) { trả về; };
+        mình.closed = đúng; mình.tx = rỗng;
+        thử {
+            nếu (mình.data != rỗng) { mình.data.close(); };
+        } bắt lỗi(e) {
+            nếu (mình.lock != rỗng) { mình.lock.close(); };
+            ném e;
+        };
+        nếu (mình.lock != rỗng) { mình.lock.close(); };
+    };
+};

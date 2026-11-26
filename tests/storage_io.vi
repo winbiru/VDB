@@ -1,0 +1,183 @@
+nhập ..src.storage.io.*;
+nhập ..src.storage.wal.*;
+nhập ..src.storage.wal_file.*;
+nhập ..src.storage.wal_replay.*;
+nhập ..src.storage.page.*;
+nhập ..src.storage.scalar.*;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.hệ thống.nền tảng.ngủ mili giây;
+
+hàm equal bytes(a,b) {
+    nếu (độ dài(a) != độ dài(b)) { ném "I/O length mismatch"; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { ném "I/O byte mismatch"; }; };
+};
+
+hàm replay u64(n) { trả về [n,0,0,0,0,0,0,0]; };
+
+hàm commit test(directory) {
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    zero = replay u64(0); one = replay u64(1);
+    path = directory+"/commit-data"; log path = directory+"/commit-wal";
+    original = wal superblock(1,0,0,uuid,zero);
+    final header = wal superblock(3,1,0,uuid,zero);
+    first = page new slots(1,1); second = page new slots(2,2);
+    data = VDB Storage File(path,đúng); data.write(0,original); data.sync();
+    rejected = sai;
+    thử {
+        wal commit new segment(data,log path,directory,one,one,zero,zero,[{"page":2,"value":second}],final header);
+    } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || data.length() != 4096) { ném "incomplete commit modified data"; };
+    equal bytes(data.read(0,4096),original);
+    rejected = sai;
+    thử { file = VDB Storage File(log path); file.close(); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "invalid commit published WAL"; };
+    // Reverse physical allocation order; page zero is generated separately.
+    committed = wal commit new segment(data,log path,directory,one,one,zero,zero,
+        [{"page":2,"value":second},{"page":1,"value":first}],final header);
+    equal bytes(committed,replay u64(5)); data.close();
+    data = VDB Storage File(path,đúng);
+    nếu (data.length() != 12288) { ném "commit extent mismatch"; };
+    equal bytes(data.read(0,4096),final header);
+    equal bytes(data.read(4096,4096),wal stamp page(first,1,replay u64(3)));
+    equal bytes(data.read(8192,4096),wal stamp page(second,2,replay u64(2)));
+    source = VDB Storage File(log path);
+    wal replay data file(data,[source],uuid,zero,one,1,zero);
+    equal bytes(data.read(4096,4096),wal stamp page(first,1,replay u64(3)));
+    source.close(); data.close();
+    in "Storage WAL-before-data commit, preflight and reopen: PASS";
+};
+
+hàm replay test(directory) {
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    zero = replay u64(0); one = replay u64(1);
+    original = wal superblock(1,0,0,uuid,zero);
+    final header = wal superblock(3,1,0,uuid,zero);
+    first page = wal stamp page(page new slots(1,1),1,replay u64(3));
+    second page = wal stamp page(page new slots(2,2),2,replay u64(2));
+    data path = directory+"/replay-data";
+    data = VDB Storage File(data path,đúng);
+    data.write(0,original); data.write(4096,[9,8,7]); data.sync();
+    // Partial physical extent and deliberately reversed allocation order.
+    log path = directory+"/replay-wal";
+    log file = VDB Storage File(log path,đúng);
+    records = [wal segment header(one,one,uuid,zero),wal record(1,one,one,0,[]),
+        wal record(2,replay u64(2),one,2,second page),wal record(2,replay u64(3),one,1,first page),
+        wal record(2,replay u64(4),one,0,final header),
+        wal record(3,replay u64(5),one,0,[1,0,0,0,0,0,0,0,3,0,0,0,3,0,0,0])];
+    lặp(i = 0; i < độ dài(records); i++) { log file.write(log file.length(),records[i]); };
+    log file.sync(); log file.close();
+    log file = VDB Storage File(log path);
+    bad file = VDB Storage File(directory+"/bad-wal",đúng);
+    bad = wal segment header(replay u64(2),replay u64(6),uuid,one); bad[60] = 1;
+    bad file.write(0,bad); bad file.sync();
+    rejected = sai;
+    thử { wal replay data file(data,[log file,bad file],uuid,zero,one,1,zero); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || data.length() != 4099) { ném "corrupt chain modified data"; };
+    equal bytes(data.read(0,4096),original); equal bytes(data.read(4096,3),[9,8,7]);
+    bad file.close();
+    result = wal replay data file(data,[log file],uuid,zero,one,1,zero);
+    nếu (result["count"] != 3 || data.length() != 12288) { ném "replay file extent"; };
+    data.close(); data = VDB Storage File(data path,đúng);
+    equal bytes(data.read(0,4096),final header);
+    equal bytes(data.read(4096,4096),first page); equal bytes(data.read(8192,4096),second page);
+    // Repeated recovery after full application must produce identical pages.
+    wal replay data file(data,[log file],uuid,zero,one,1,zero);
+    equal bytes(data.read(0,4096),final header);
+    equal bytes(data.read(4096,4096),first page); equal bytes(data.read(8192,4096),second page);
+    data.close(); log file.close();
+    in "Storage WAL file redo, partial extent and repeat: PASS";
+};
+
+hàm chính() {
+    directory = đọc biến môi trường("VDB_IO_TEST_DIR","");
+    nếu (directory == "") { ném "missing disposable directory"; };
+    mode = đọc biến môi trường("VDB_IO_TEST_MODE","all");
+    nếu (mode == "lock-hold") {
+        lock = VDB Storage Lock(directory+"/lock");
+        ready = VDB Storage File(directory+"/ready",đúng);
+        ready.write(0,[1]); ready.close();
+        khi (đúng) { ngủ mili giây(100); };
+    };
+    nếu (mode == "commit-fault") {
+        lock = VDB Storage Lock(directory+"/lock");
+        uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+        zero = replay u64(0); one = replay u64(1);
+        data = VDB Storage File(directory+"/commit-data",đúng);
+        data.write(0,wal superblock(1,0,0,uuid,zero)); data.sync();
+        wal commit new segment(data,directory+"/commit-wal",directory,one,one,zero,zero,
+            [{"page":1,"value":page new slots(1,1)}],wal superblock(2,1,0,uuid,zero));
+        data.close(); lock.close(); trả về;
+    };
+    nếu (mode != "all" && mode != "raw" && mode != "lock" && mode != "wal" && mode != "replay") { ném "invalid I/O test mode"; };
+    nếu (mode == "replay") { replay test(directory); trả về; };
+    path = directory+"/data";
+    lock path = directory+"/lock";
+    lock = rỗng;
+    nếu (mode == "all" || mode == "lock") {
+        lock = VDB Storage Lock(lock path);
+        rejected = sai;
+        thử { duplicate = VDB Storage Lock(lock path); duplicate.close(); } bắt lỗi(e) { rejected = đúng; };
+        nếu (!rejected) { ném "duplicate writer lock"; };
+        nếu (mode == "lock") {
+            lock.close(); lock = VDB Storage Lock(lock path); lock.close();
+            in "Storage writer lock: PASS"; trả về;
+        };
+    };
+    nếu (mode == "all" || mode == "raw") {
+    file = VDB Storage File(path,đúng);
+    file.write(0,[0,1,2,255]); file.write(1,[9,8]); file.write(4,[7]);
+    file.sync(); storage sync directory(directory); file.close();
+    file = VDB Storage File(path,đúng);
+    nếu (file.length() != 5) { ném "file truncated on reopen"; };
+    equal bytes(file.read(0,5),[0,9,8,255,7]);
+    equal bytes(file.read(5,0),[]);
+    rejected = sai; thử { file.read(4,2); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "read beyond EOF"; };
+    rejected = sai; thử { file.write(6,[1]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "gap write accepted"; };
+    rejected = sai; thử { file.write(0,[1,256]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "invalid byte accepted"; };
+    equal bytes(file.read(0,5),[0,9,8,255,7]);
+    file.close();
+    rejected = sai; thử { file.read(0,1); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "closed file accepted"; };
+    file = VDB Storage File(path);
+    rejected = sai; thử { file.write(0,[1]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "read-only file accepted write"; };
+    file.close();
+    rejected = sai; thử { storage sync directory(path); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "directory sync accepted regular file"; };
+    in "Storage exact offset I/O and sync: PASS";
+    nếu (mode == "raw") { trả về; };
+    replay test(directory);
+    };
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    zero = [0,0,0,0,0,0,0,0]; one = wal increment(zero); two = wal increment(one);
+    wal path = directory+"/0000000000000001.wal";
+    writer = VDB WAL Segment Writer(wal path,directory,one,one,uuid,zero);
+    begin = wal record(1,one,one,0,[]); abort = wal record(4,two,one,0,[]);
+    nếu (writer.append(begin) != 64) { ném "WAL begin offset"; };
+    rejected = sai; thử { writer.append(begin); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "duplicate LSN accepted"; };
+    nếu (writer.append(abort) != 104) { ném "WAL abort offset"; };
+    writer.sync(); writer.close();
+    file = VDB Storage File(wal path);
+    nếu (file.length() != 144) { ném "WAL extent mismatch"; };
+    validator = VDB WAL Validator(uuid,zero,one,1,zero);
+    result = validator.scan(file.read(0,144),đúng);
+    nếu (result["pending"] != rỗng || độ dài(result["committed"]) != 0 || result["torn"]) { ném "WAL reopen mismatch"; };
+    file.close();
+    rejected = sai; thử { writer = VDB WAL Segment Writer(wal path,directory,one,one,uuid,zero); writer.close(); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "existing segment overwritten"; };
+    file = VDB Storage File(wal path); equal bytes(file.read(64,40),begin); file.close();
+    staged path = directory+"/staged.wal";
+    file = VDB Storage File(staged path+".stage",đúng); file.write(0,[7]); file.close();
+    rejected = sai; thử { writer = VDB WAL Segment Writer(staged path,directory,one,one,uuid,zero); writer.close(); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "existing stage overwritten"; };
+    file = VDB Storage File(staged path+".stage"); equal bytes(file.read(0,1),[7]); file.close();
+    rejected = sai; thử { file = VDB Storage File(staged path); file.close(); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "incomplete segment published"; };
+    nếu (mode == "all") { commit test(directory); };
+    nếu (lock != rỗng) { lock.close(); lock = VDB Storage Lock(lock path); lock.close(); };
+    in "Storage synced WAL append and reopen: PASS";
+};

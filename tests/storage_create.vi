@@ -1,0 +1,45 @@
+nhập ..src.constants.*;
+nhập ..src.storage.io.*;
+nhập ..src.storage.wal.*;
+nhập ..src.storage.wal_create.*;
+nhập ..src.storage.wal_database.*;
+nhập ..src.storage.page.*;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.nhập xuất.đường dẫn.đường dẫn tồn tại;
+nhập gói.nhập xuất.thư mục.tạo thư mục;
+
+hàm u64(n) { trả về [n,0,0,0,0,0,0,0]; };
+hàm chính() {
+    root = đọc biến môi trường("VDB_IO_TEST_DIR","");
+    nếu (root == "") { ném "missing disposable directory"; };
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    dir = root+"/fresh"; tạo thư mục(dir);
+    rejected = sai;
+    thử { wal create database(dir,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]); }
+    bắt lỗi(e) { rejected = e == ERR_WAL_UUID; };
+    nếu (!rejected || đường dẫn tồn tại(dir+"/writer.lock")) { ném "invalid UUID changed directory"; };
+    manifest = wal read manifest(wal create database(dir,uuid));
+    nếu (manifest[KEY_COUNT] != 1 || wal compare(manifest[KEY_STORAGE_LSN],u64(1)) != 0 ||
+        wal compare(manifest[KEY_WAL_SEQUENCE],u64(1)) != 0) { ném "genesis manifest"; };
+    db = VDB WAL Database(dir); db.begin();
+    id = db.allocate slots(2); db.insert(id,[42]);
+    nếu (wal compare(db.commit(),u64(5)) != 0) { ném "genesis first commit"; };
+    db.close();
+    rejected = sai;
+    thử { wal create database(dir,uuid); } bắt lỗi(e) { rejected = e == ERR_WAL_PUBLISH; };
+    nếu (!rejected) { ném "existing database overwritten"; };
+    db = VDB WAL Database(dir); db.begin();
+    nếu (page lookup(db.read page(id),id,0,1)[0] != 42) { ném "existing database changed"; };
+    db.rollback(); db.close();
+
+    dir = root+"/occupied"; tạo thư mục(dir);
+    file = VDB Storage File(dir+"/unrelated",đúng);
+    file.write(0,[1,2,3]); file.sync(); file.close();
+    rejected = sai;
+    thử { wal create database(dir,uuid); } bắt lỗi(e) { rejected = e == ERR_WAL_PUBLISH; };
+    nếu (!rejected || đường dẫn tồn tại(dir+"/writer.lock")) { ném "nonempty directory accepted"; };
+    file = VDB Storage File(dir+"/unrelated");
+    nếu (file.length() != 3 || file.read(0,3)[2] != 3) { ném "unrelated file changed"; };
+    file.close();
+    in "Storage genesis publication, reopen and no-clobber: PASS";
+};

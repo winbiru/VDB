@@ -198,23 +198,67 @@ hàm công khai wal read manifest(a) {
         KEY_WAL_SEQUENCE:sequence,KEY_COUNT:count,KEY_OFFSET:offset};
 };
 
+// Sources implement length() and exact read(offset,n). Never read a whole
+// segment from disk; the largest request is a single 4136-byte record.
+lớp VDB WAL Memory Source {
+    hàm công khai khởi tạo(bytes) { mình.bytes = bytes; };
+    hàm công khai length() {
+        nếu (loại của(mình.bytes) != TYPE_LIST) { ném ERR_WAL_HEADER; };
+        trả về độ dài(mình.bytes);
+    };
+    hàm công khai read(offset,n) { trả về wal slice(mình.bytes,offset,n); };
+};
+
+// Bounded reads over pre-encoded records without concatenating a whole segment.
+lớp công khai VDB WAL Record Source {
+    hàm công khai khởi tạo(header,records) {
+        mình.chunks = [header]; mình.size = độ dài(header);
+        lặp(i = 0; i < độ dài(records); i++) {
+            chunks = mình.chunks; thêm(chunks,records[i]); mình.chunks = chunks;
+            mình.size = mình.size+độ dài(records[i]);
+        };
+    };
+    hàm công khai length() { trả về mình.size; };
+    hàm công khai read(offset,n) {
+        nếu (offset < 0 || n < 0 || n > 4136 || offset > mình.size-n) { ném ERR_WAL_BYTES; };
+        result = []; position = 0;
+        lặp(i = 0; i < độ dài(mình.chunks); i++) {
+            nếu (độ dài(result) == n) { thoát; };
+            chunk = mình.chunks[i]; end = position+độ dài(chunk);
+            nếu (offset < end && offset+n > position) {
+                start = offset-position; nếu (start < 0) { start = 0; };
+                stop = offset+n-position; nếu (stop > độ dài(chunk)) { stop = độ dài(chunk); };
+                lặp(j = start; j < stop; j++) { thêm(result,chunk[j]); };
+            };
+            position = end;
+        };
+        trả về result;
+    };
+};
+
+hàm wal source bytes(source,offset,n) {
+    bytes = source.read(offset,n);
+    wal bytes(bytes,n);
+    trả về bytes;
+};
+
 // Verify that the manifest points to a real CHECKPOINT record boundary in this segment.
 // Earlier records are checked structurally but their transactions are not replayed.
-hàm wal checkpoint offset(bytes,header,manifest) {
+hàm wal checkpoint offset(source,length,header,manifest) {
     offset = manifest[KEY_OFFSET];
     nếu (!wal equal(header[KEY_WAL_UUID],manifest[KEY_WAL_UUID]) ||
         !wal equal(header[KEY_WAL_SEQUENCE],manifest[KEY_WAL_SEQUENCE]) ||
-        offset > độ dài(bytes)-52) { ném ERR_WAL_MANIFEST; };
+        offset > length-52) { ném ERR_WAL_MANIFEST; };
     position = 64; expected = header[KEY_STORAGE_LSN];
     khi (position < offset) {
         nếu (offset-position < 40) { ném ERR_WAL_MANIFEST; };
-        size = scalar giải mã i32(bytes,position);
+        size = scalar giải mã i32(wal source bytes(source,position,4),0);
         nếu (size < 40 || size > 4136 || size > offset-position) { ném ERR_WAL_MANIFEST; };
-        record = wal read record(wal slice(bytes,position,size));
+        record = wal read record(wal source bytes(source,position,size));
         nếu (!wal equal(record[KEY_STORAGE_LSN],expected)) { ném ERR_WAL_SEQUENCE; };
         expected = wal increment(expected); position = position+size;
     };
-    record = wal read record(wal slice(bytes,offset,52));
+    record = wal read record(wal source bytes(source,offset,52));
     nếu (record[KEY_TYPE] != 5 || !wal equal(record[KEY_STORAGE_LSN],expected) ||
         !wal equal(expected,manifest[KEY_STORAGE_LSN])) { ném ERR_WAL_MANIFEST; };
     payload = record[KEY_VALUE];
@@ -295,11 +339,17 @@ lớp công khai VDB WAL Validator {
     };
 
     hàm công khai scan(bytes,final = sai,manifest bytes = rỗng) {
+        trả về mình.scan source(VDB WAL Memory Source(bytes),final,manifest bytes);
+    };
+
+    // Validation-only mode discards completed batches, retaining only the
+    // bounded pending transaction. No replay until every segment validates.
+    hàm công khai scan source(source,final = sai,manifest bytes = rỗng,collect = đúng,sink = rỗng) {
         nếu (mình.failed || mình.ended) { ném ERR_WAL_SEQUENCE; };
         thử {
-            nếu (loại của(bytes) != TYPE_LIST) { ném ERR_WAL_HEADER; };
-            nếu (độ dài(bytes) < 64 || độ dài(bytes) > 67108864) { ném ERR_WAL_HEADER; };
-            header = wal read header(wal slice(bytes,0,64));
+            length = source.length();
+            nếu (loại của(length) != TYPE_INTEGER || length < 64 || length > 67108864) { ném ERR_WAL_HEADER; };
+            header = wal read header(wal source bytes(source,0,64));
             nếu (!wal equal(header[KEY_WAL_UUID],mình.uuid)) { ném ERR_WAL_UUID; };
             nếu (!wal equal(header[KEY_WAL_PREVIOUS],mình.sequence)) { ném ERR_WAL_SEQUENCE; };
             position = 64; commits = []; torn = sai;
@@ -307,27 +357,53 @@ lớp công khai VDB WAL Validator {
                 manifest = wal read manifest(manifest bytes);
                 nếu (mình.started || !wal equal(manifest[KEY_STORAGE_LSN],mình.expected) ||
                     !wal equal(manifest[KEY_WAL_APPLIED],mình.applied) || manifest[KEY_COUNT] != mình.count) { ném ERR_WAL_MANIFEST; };
-                position = wal checkpoint offset(bytes,header,manifest);
+                position = wal checkpoint offset(source,length,header,manifest);
             } hoặc {
                 nếu (!wal equal(header[KEY_STORAGE_LSN],mình.expected)) { ném ERR_WAL_SEQUENCE; };
             };
-            khi (position < độ dài(bytes)) {
-                remaining = độ dài(bytes)-position;
+            khi (position < length) {
+                remaining = length-position;
                 nếu (remaining < 40) { torn = đúng; thoát; };
-                size = scalar giải mã i32(bytes,position);
+                size = scalar giải mã i32(wal source bytes(source,position,4),0);
                 nếu (size < 40 || size > 4136) { ném ERR_WAL_RECORD; };
                 nếu (size > remaining) { torn = đúng; thoát; };
-                record = wal read record(wal slice(bytes,position,size));
+                record = wal read record(wal source bytes(source,position,size));
                 committed = mình.accept record(record);
-                nếu (committed != rỗng) { thêm(commits,committed); };
+                nếu (committed != rỗng) {
+                    nếu (collect) { thêm(commits,committed); };
+                    nếu (sink != rỗng) { sink.apply(committed); };
+                };
                 position = position+size;
             };
             nếu (torn && !final) { ném ERR_WAL_TAIL; };
             mình.sequence = header[KEY_WAL_SEQUENCE]; mình.ended = final; mình.started = đúng;
             trả về {KEY_WAL_COMMITTED:commits,KEY_WAL_TORN:torn,KEY_OFFSET:position,
-                KEY_STORAGE_LSN:mình.expected,KEY_WAL_PENDING:mình.active,KEY_COUNT:mình.count};
+                KEY_STORAGE_LSN:mình.expected,KEY_WAL_PENDING:mình.active,KEY_COUNT:mình.count,
+                KEY_WAL_SEQUENCE:mình.sequence,KEY_WAL_APPLIED:mình.last commit};
         } bắt lỗi(e) {
             mình.failed = đúng; ném e;
         };
     };
+};
+
+// The caller holds the database lock and keeps the ordered sources immutable
+// for both passes. The sink must not mutate the WAL. On any replay error the
+// caller must abandon the data handle and restart recovery from the checkpoint.
+hàm công khai wal replay chain(sources,uuid,previous,first,count,applied,sink,manifest bytes = rỗng,quota = 1024) {
+    nếu (loại của(sources) != TYPE_LIST || độ dài(sources) == 0 || sink == rỗng) { ném ERR_WAL_SEQUENCE; };
+    n = độ dài(sources);
+    reader = VDB WAL Validator(uuid,previous,first,count,applied,quota);
+    result = rỗng;
+    lặp(i = 0; i < n; i++) {
+        manifest = rỗng; nếu (i == 0) { manifest = manifest bytes; };
+        result = reader.scan source(sources[i],i == n-1,manifest,sai);
+    };
+    sink.prepare(result);
+    reader = VDB WAL Validator(uuid,previous,first,count,applied,quota);
+    lặp(i = 0; i < n; i++) {
+        manifest = rỗng; nếu (i == 0) { manifest = manifest bytes; };
+        result = reader.scan source(sources[i],i == n-1,manifest,sai,sink);
+    };
+    sink.finish(result);
+    trả về result;
 };

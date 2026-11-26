@@ -1,0 +1,75 @@
+nhập ..src.storage.io.*;
+nhập ..src.storage.page.*;
+nhập ..src.storage.page_transaction.*;
+nhập ..src.storage.wal.*;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+
+hàm equal bytes(a,b) {
+    nếu (độ dài(a) != độ dài(b)) { ném "transaction length mismatch"; };
+    lặp(i = 0; i < độ dài(a); i++) { nếu (a[i] != b[i]) { ném "transaction byte mismatch"; }; };
+};
+
+hàm chính() {
+    directory = đọc biến môi trường("VDB_IO_TEST_DIR","");
+    nếu (directory == "") { ném "missing disposable directory"; };
+    lock = VDB Storage Lock(directory+"/lock");
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    zero = [0,0,0,0,0,0,0,0]; one = wal increment(zero);
+    original = wal superblock(4,1,3,uuid,zero);
+    catalog = page new slots(1,1);
+    record = page insert(page new slots(2,2),2,[11,22]); heap = record["page"];
+    free = page new free(3,0);
+    path = directory+"/data";
+    file = VDB Storage File(path,đúng);
+    file.write(0,original); file.write(4096,catalog); file.write(8192,heap); file.write(12288,free); file.sync();
+
+    tx = VDB Page Transaction(file);
+    nếu (tx.page count() != 4 || tx.free head() != 3 || tx.catalog root() != 1) { ném "initial allocation state"; };
+    id = tx.allocate slots(2);
+    nếu (id != 4 || tx.free head() != 3) { ném "heap page reuse would resurrect stale RID"; };
+    inserted = tx.insert(id,[1,2,3]);
+    equal bytes(page lookup(tx.read page(id),id,inserted["slot"],inserted["generation"]),[1,2,3]);
+    copy = tx.read page(id); copy[0] = 255;
+    nếu (tx.read page(id)[0] != 4) { ném "dirty page alias"; };
+    nếu (tx.allocate overflow(0,[5,6]) != 3 || tx.free head() != 0) { ném "free page reuse"; };
+    rejected = sai; thử { tx.reclaim(1); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "catalog root reclaimed"; };
+    rejected = sai; thử { tx.reclaim(2); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "live heap page reclaimed"; };
+    tx.delete(2,0,1); tx.reclaim(2);
+    nếu (tx.free head() != 2 || tx.allocate slots(4) != 2 || tx.free head() != 0) { ném "private free list update"; };
+    nếu (tx.allocate slots(2) != 5 || tx.page count() != 6) { ném "heap ID allocation"; };
+    tx.rollback();
+    rejected = sai; thử { tx.read page(2); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || file.length() != 16384) { ném "rollback changed data"; };
+    equal bytes(file.read(0,4096),original); equal bytes(file.read(8192,4096),heap); equal bytes(file.read(12288,4096),free);
+
+    tx = VDB Page Transaction(file,2);
+    nếu (tx.allocate slots(2) != 4) { ném "quota first allocation"; };
+    rejected = sai; thử { tx.allocate overflow(0,[1]); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected || tx.page count() != 5 || tx.free head() != 3) { ném "quota failure changed allocation state"; };
+    tx.rollback();
+
+    tx = VDB Page Transaction(file);
+    nếu (tx.allocate overflow(0,[7,8]) != 3 || tx.allocate slots(2) != 4) { ném "commit allocation"; };
+    tx.update(2,0,1,[33,44]); tx.link slots(2,4);
+    tx.insert(4,[9,10]);
+    equal bytes(file.read(8192,4096),heap);
+    commit lsn = tx.commit(directory+"/wal",directory,one,one,zero,zero);
+    equal bytes(commit lsn,[6,0,0,0,0,0,0,0]);
+    file.close(); file = VDB Storage File(path,đúng);
+    tx = VDB Page Transaction(file);
+    nếu (tx.page count() != 5 || tx.free head() != 0 || tx.catalog root() != 1) { ném "committed allocation state"; };
+    equal bytes(page lookup(tx.read page(2),2,0,1),[33,44]);
+    equal bytes(page lookup(tx.read page(4),4,0,1),[9,10]);
+    equal bytes(page read overflow(tx.read page(3),3)["value"],[7,8]);
+    tx.rollback(); file.close();
+
+    file = VDB Storage File(directory+"/cycle",đúng);
+    file.write(0,wal superblock(4,1,2,uuid,zero)); file.write(4096,catalog);
+    file.write(8192,page new free(2,3)); file.write(12288,page new free(3,2)); file.sync();
+    rejected = sai; thử { tx = VDB Page Transaction(file); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "free-list cycle accepted"; };
+    file.close(); lock.close();
+    in "Storage private page allocation, reclaim, rollback and WAL commit: PASS";
+};

@@ -1,0 +1,51 @@
+// Publish a new, empty database in an existing private POSIX directory.
+// A valid checkpoint is the final publication marker. Never overwrite a
+// prior database or silently resume an incomplete initialization.
+nhập ..constants.*;
+nhập io.*;
+nhập wal.*;
+nhập wal_database.*;
+nhập wal_checkpoint.*;
+nhập gói.nhập xuất.đường dẫn.*;
+nhập gói.nhập xuất.thư mục.liệt kê thư mục;
+nhập gói.nhập xuất.tệp.thử liên kết cứng;
+nhập gói.nhập xuất.tệp thô.tệp thô xóa;
+
+hàm storage create empty directory(directory) {
+    names = liệt kê thư mục(directory);
+    lặp(i = 0; i < độ dài(names); i++) {
+        nếu (names[i] != STORAGE_DATABASE_LOCK) { ném ERR_WAL_PUBLISH; };
+    };
+    lock path = đường dẫn nối(directory,STORAGE_DATABASE_LOCK);
+    kind = đường dẫn loại posix(lock path,sai);
+    nếu (kind >= 0 && kind != 8) { ném ERR_WAL_PUBLISH; };
+};
+
+hàm công khai wal create database(directory,uuid) {
+    zero = [0,0,0,0,0,0,0,0]; one = wal increment(zero);
+    header = wal superblock(1,0,0,uuid,zero);
+    directory = đường dẫn chuẩn(directory);
+    storage create empty directory(directory);
+    lock = VDB Storage Lock(đường dẫn nối(directory,STORAGE_DATABASE_LOCK));
+    file = rỗng;
+    thử {
+        storage create empty directory(directory);
+        data path = đường dẫn nối(directory,STORAGE_DATABASE_DATA);
+        stage = data path+STORAGE_STAGE_SUFFIX;
+        file = VDB Storage File(stage,đúng);
+        nếu (file.length() != 0) { ném ERR_WAL_PUBLISH; };
+        file.write(0,header); file.sync();
+        nếu (!thử liên kết cứng(stage,data path)) { ném ERR_WAL_PUBLISH; };
+        nếu (tệp thô xóa(stage) != 0) { ném ERR_WAL_PUBLISH; };
+        storage sync directory(directory);
+        path = đường dẫn nối(directory,wal database segment name(one));
+        manifest path = đường dẫn nối(directory,STORAGE_DATABASE_MANIFEST);
+        manifest = wal checkpoint new segment(file,path,directory,manifest path,one,one,zero,zero);
+        file.close(); lock.close();
+        trả về manifest;
+    } bắt lỗi(e) {
+        nếu (file != rỗng) { thử { file.close(); } bắt lỗi(close error) {}; };
+        lock.close();
+        ném e;
+    };
+};

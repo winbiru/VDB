@@ -1,0 +1,121 @@
+// Single new segment under an externally held database lock. No rotation,
+// transaction acknowledgement or replay until the complete WAL chain is verified.
+nhập ..constants.*;
+nhập io.*;
+nhập wal.*;
+nhập wal_replay.*;
+nhập scalar.*;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.nhập xuất.tệp.thử liên kết cứng;
+nhập gói.nhập xuất.tệp thô.tệp thô xóa;
+nhập gói.nhập xuất.đường dẫn.đường dẫn loại posix;
+nhập gói.nhập xuất.đường dẫn.đường dẫn cha;
+
+lớp công khai VDB WAL Segment Writer {
+    hàm công khai khởi tạo(path,directory,sequence,first,uuid,previous) {
+        header = wal segment header(sequence,first,uuid,previous);
+        nếu (đường dẫn cha(path) != directory) { ném ERR_WAL_PUBLISH; };
+        stage = path+STORAGE_STAGE_SUFFIX;
+        nếu ((đường dẫn loại posix(path,sai) >= 0) || (đường dẫn loại posix(stage,sai) >= 0)) { ném ERR_WAL_PUBLISH; };
+        mình.file = VDB Storage File(stage,đúng);
+        mình.failed = sai; mình.closed = sai;
+        thử {
+            nếu (mình.file.length() != 0) { ném ERR_WAL_HEADER; };
+            mình.file.write(0,header);
+            mình.file.sync();
+            nếu (!thử liên kết cứng(stage,path)) { ném ERR_WAL_PUBLISH; };
+            nếu (tệp thô xóa(stage) != 0) { ném ERR_WAL_PUBLISH; };
+            storage sync directory(directory);
+            mình.next = wal read header(header)[KEY_STORAGE_LSN];
+        } bắt lỗi(e) {
+            thử { mình.file.close(); } bắt lỗi(close error) {};
+            ném e;
+        };
+    };
+
+    hàm riêng tư require open() {
+        nếu (mình.closed || mình.failed) { ném ERR_STORAGE_IO_STATE; };
+    };
+
+    hàm công khai append(bytes) {
+        mình.require open();
+        record = wal read record(bytes);
+        nếu (wal compare(record[KEY_STORAGE_LSN],mình.next) != 0) { ném ERR_WAL_SEQUENCE; };
+        position = mình.file.length();
+        nếu (độ dài(bytes) > 67108864-position) { ném ERR_WAL_TAIL; };
+        next = wal increment(mình.next);
+        thử {
+            mình.file.write(position,bytes); mình.next = next;
+        } bắt lỗi(e) { mình.failed = đúng; ném e; };
+        trả về position;
+    };
+
+    hàm công khai sync() {
+        mình.require open();
+        thử { mình.file.sync(); } bắt lỗi(e) { mình.failed = đúng; ném e; };
+    };
+
+    hàm công khai close() {
+        nếu (mình.closed) { trả về; };
+        mình.closed = đúng; mình.file.close();
+    };
+};
+
+// Commit one private page batch in a fresh segment. The caller must hold the
+// database lock, have recovered the preceding chain, and supply its next LSN
+// and segment sequence. An error after publication requires recovery before
+// retry or further writes; the outcome can already be durable.
+hàm công khai wal commit new segment(data,path,directory,sequence,first,previous,applied,images,final header,quota = 1024) {
+    nếu (loại của(images) != TYPE_LIST || loại của(quota) != TYPE_INTEGER || quota < 1 || quota > 1024) { ném ERR_WAL_TRANSACTION; };
+    nếu (độ dài(images) >= quota) { ném ERR_WAL_TRANSACTION; };
+    data.require writable();
+    baseline = wal read superblock(data.read(0,4096));
+    nếu (data.length() != baseline[KEY_COUNT]*4096) { ném ERR_PAGE_FILE_SIZE; };
+    final info = wal read superblock(final header);
+    nếu (wal compare(final info[KEY_STORAGE_LSN],baseline[KEY_STORAGE_LSN]) != 0) { ném ERR_WAL_TRANSACTION; };
+    uuid = baseline[KEY_WAL_UUID];
+    header = wal segment header(sequence,first,uuid,previous);
+    records = [wal record(1,first,first,0,[])];
+    lsn = wal increment(first);
+    lặp(i = 0; i < độ dài(images); i++) {
+        id = images[i][KEY_STORAGE_PAGE];
+        page = wal stamp page(images[i][KEY_VALUE],id,lsn);
+        thêm(records,wal record(2,lsn,first,id,page)); lsn = wal increment(lsn);
+    };
+    thêm(records,wal record(2,lsn,first,0,final header)); lsn = wal increment(lsn);
+    payload = [];
+    lặp(i = 0; i < 8; i++) { thêm(payload,first[i]); };
+    bytes = scalar mã hóa i32(độ dài(images)+1);
+    lặp(i = 0; i < 4; i++) { thêm(payload,bytes[i]); };
+    bytes = scalar mã hóa i32(final info[KEY_COUNT]);
+    lặp(i = 0; i < 4; i++) { thêm(payload,bytes[i]); };
+    thêm(records,wal record(3,lsn,first,0,payload));
+    validator = VDB WAL Validator(uuid,previous,first,baseline[KEY_COUNT],applied,quota);
+    expected = validator.scan source(VDB WAL Record Source(header,records),đúng,rỗng,sai);
+
+    // The complete batch is validated before a single WAL byte is published.
+    writer = VDB WAL Segment Writer(path,directory,sequence,first,uuid,previous);
+    thử {
+        lặp(i = 0; i < độ dài(records); i++) { writer.append(records[i]); };
+        writer.sync(); writer.close();
+    } bắt lỗi(e) {
+        thử { writer.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+    // Reuse the recovery path, including physical allocation order, page zero
+    // last, final extent checks and data sync. No data write precedes WAL sync.
+    source = VDB Storage File(path);
+    thử {
+        validator = VDB WAL Validator(uuid,previous,first,baseline[KEY_COUNT],applied,quota);
+        actual = validator.scan source(source,đúng,rỗng,sai);
+        nếu (actual[KEY_WAL_TORN] || actual[KEY_WAL_PENDING] != rỗng ||
+            actual[KEY_OFFSET] != expected[KEY_OFFSET] || actual[KEY_COUNT] != expected[KEY_COUNT] ||
+            wal compare(actual[KEY_STORAGE_LSN],expected[KEY_STORAGE_LSN]) != 0) { ném ERR_WAL_TRANSACTION; };
+        wal replay data file(data,[source],uuid,previous,first,baseline[KEY_COUNT],applied,rỗng,quota);
+        source.close();
+    } bắt lỗi(e) {
+        thử { source.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+    trả về lsn;
+};

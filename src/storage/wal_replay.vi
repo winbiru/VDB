@@ -1,0 +1,57 @@
+// Offline redo after complete WAL-chain validation. The caller owns an
+// exclusive database lock and has selected the trusted checkpoint baseline.
+// This layer does not truncate WAL, publish a checkpoint, or open SQL readers.
+nhập ..constants.*;
+nhập wal.*;
+
+lớp VDB WAL Data Sink {
+    hàm công khai khởi tạo(file,uuid,count) {
+        mình.file = file; mình.uuid = uuid; mình.baseline = count;
+    };
+
+    hàm công khai prepare(result) {
+        size = mình.file.length();
+        nếu (size < mình.baseline*4096 || size > result[KEY_COUNT]*4096) { ném ERR_PAGE_FILE_SIZE; };
+        // Identify the database before replay. A torn header can be repaired
+        // only when the format prefix and UUID still identify this file.
+        header = mình.file.read(0,4096);
+        expected = wal superblock(mình.baseline,0,0,mình.uuid,[0,0,0,0,0,0,0,0]);
+        lặp(i = 0; i < 16; i++) { nếu (header[i] != expected[i]) { ném ERR_WAL_HEADER; }; };
+        lặp(i = 40; i < 56; i++) { nếu (header[i] != expected[i]) { ném ERR_WAL_UUID; }; };
+    };
+
+    hàm công khai apply(batch) {
+        images = batch[KEY_ITEMS]; n = độ dài(images);
+        // The validator proved unique IDs and complete allocation. Apply in
+        // physical order so extension never creates holes, including when
+        // the previous recovery stopped partway through writing a page.
+        previous = 0;
+        lặp(i = 0; i < n-1; i++) {
+            chosen = -1; next id = 524287;
+            lặp(j = 0; j < n-1; j++) {
+                id = images[j][KEY_STORAGE_PAGE];
+                nếu (id > previous && id < next id) { chosen = j; next id = id; };
+            };
+            nếu (chosen < 0) { ném ERR_WAL_TRANSACTION; };
+            mình.file.write(next id*4096,images[chosen][KEY_VALUE]);
+            previous = next id;
+        };
+        // Publish the superblock only after every data image in this batch.
+        mình.file.write(0,images[n-1][KEY_VALUE]);
+    };
+
+    hàm công khai finish(result) {
+        header = wal read superblock(mình.file.read(0,4096));
+        nếu (header[KEY_COUNT] != result[KEY_COUNT] || mình.file.length() != result[KEY_COUNT]*4096) { ném ERR_PAGE_FILE_SIZE; };
+        lặp(i = 0; i < 16; i++) { nếu (header[KEY_WAL_UUID][i] != mình.uuid[i]) { ném ERR_WAL_UUID; }; };
+        mình.file.sync();
+    };
+};
+
+// File must already exist and be open writable. WAL sources must remain
+// immutable and must not alias the data file. On any error the caller must
+// close all handles and restart recovery before making the database visible.
+hàm công khai wal replay data file(file,sources,uuid,previous,first,count,applied,manifest bytes = rỗng,quota = 1024) {
+    sink = VDB WAL Data Sink(file,uuid,count);
+    trả về wal replay chain(sources,uuid,previous,first,count,applied,sink,manifest bytes,quota);
+};

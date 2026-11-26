@@ -1,0 +1,37 @@
+// Repair only a final tail identified by a successful full-chain validation.
+// Caller holds the exclusive database lock in a private POSIX directory.
+nhập ..constants.*;
+nhập io.*;
+nhập wal.*;
+nhập gói.nhập xuất.tệp.đổi tên tệp;
+nhập gói.nhập xuất.đường dẫn.đường dẫn loại posix;
+nhập gói.nhập xuất.đường dẫn.đường dẫn cha;
+
+// Preserve every complete record, including records of a pending transaction.
+// Copy into a durable same-directory replacement because the raw file API
+// has no truncate. A failed publication leaves recovery uncertain.
+hàm công khai wal repair torn tail(source,path,directory,result) {
+    nếu (!result[KEY_WAL_TORN] || đường dẫn cha(path) != directory) { ném ERR_WAL_TAIL; };
+    offset = result[KEY_OFFSET];
+    nếu (offset < 64 || offset >= source.length()) { ném ERR_WAL_TAIL; };
+    stage = path+STORAGE_STAGE_SUFFIX;
+    nếu (đường dẫn loại posix(path,sai) != 8 || đường dẫn loại posix(stage,sai) >= 0) { ném ERR_WAL_PUBLISH; };
+    file = VDB Storage File(stage,đúng);
+    thử {
+        nếu (file.length() != 0) { ném ERR_WAL_PUBLISH; };
+        position = 0;
+        khi (position < offset) {
+            n = offset-position;
+            nếu (n > 4136) { n = 4136; };
+            file.write(position,source.read(position,n));
+            position = position+n;
+        };
+        file.sync(); file.close();
+        source.close();
+        đổi tên tệp(stage,path);
+        storage sync directory(directory);
+    } bắt lỗi(e) {
+        thử { file.close(); } bắt lỗi(close error) {};
+        ném e;
+    };
+};

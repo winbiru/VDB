@@ -1,0 +1,153 @@
+nhập ..src.storage.io.*;
+nhập ..src.storage.page.*;
+nhập ..src.storage.wal.*;
+nhập ..src.storage.wal_checkpoint.*;
+nhập ..src.storage.wal_database.*;
+nhập ..src.storage.wal_file.*;
+nhập ..src.constants.*;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.nhập xuất.tệp.đổi tên tệp;
+nhập gói.nhập xuất.đường dẫn.đường dẫn tồn tại;
+
+hàm u64(n) { trả về [n,0,0,0,0,0,0,0]; };
+hàm chính() {
+    dir = đọc biến môi trường("VDB_IO_TEST_DIR","");
+    nếu (dir == "") { ném "missing disposable directory"; };
+    uuid = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    lock = VDB Storage Lock(dir+"/writer.lock");
+    file = VDB Storage File(dir+"/data.vdb",đúng);
+    file.write(0,wal superblock(1,0,0,uuid,u64(0))); file.sync();
+    wal checkpoint new segment(file,dir+"/"+wal database segment name(u64(1)),dir,dir+"/checkpoint",u64(1),u64(1),u64(0),u64(0));
+    file.close(); lock.close();
+
+    db = VDB WAL Database(dir);
+    rejected = sai;
+    thử { other = VDB WAL Database(dir); other.close(); } bắt lỗi(e) { rejected = e == ERR_STORAGE_IO_LOCK; };
+    nếu (!rejected) { ném "second owner acquired lock"; };
+    db.begin();
+    rejected = sai; thử { db.begin(); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "overlapping writer accepted"; };
+    id = db.allocate slots(2); db.insert(id,[11,22]);
+    nếu (wal compare(db.commit(),u64(5)) != 0) { ném "first owner commit LSN"; };
+    db.begin(); db.update(id,0,1,[33,44]); db.rollback();
+    db.close();
+
+    db = VDB WAL Database(dir);
+    db.begin();
+    value = page lookup(db.read page(id),id,0,1);
+    nếu (value[0] != 11 || value[1] != 22) { ném "rollback persisted"; };
+    db.update(id,0,1,[55,66]);
+    nếu (wal compare(db.commit(),u64(9)) != 0) { ném "second owner commit LSN"; };
+    db.close();
+
+    // Simulate interruption after WAL sync and before application.
+    file = VDB Storage File(dir+"/data.vdb",đúng);
+    file.write(4096,page new slots(1,2)); file.sync(); file.close();
+    db = VDB WAL Database(dir);
+    db.begin(); value = page lookup(db.read page(id),id,0,1);
+    nếu (value[0] != 55 || value[1] != 66) { ném "startup redo"; };
+    db.rollback();
+    manifest = wal read manifest(db.checkpoint());
+    nếu (wal compare(manifest["lsn"],u64(10)) != 0 || wal compare(manifest["applied"],u64(9)) != 0) { ném "owner checkpoint"; };
+    db.close();
+    db = VDB WAL Database(dir); db.begin();
+    value = page lookup(db.read page(id),id,0,1);
+    nếu (value[0] != 55 || value[1] != 66) { ném "checkpoint reopen"; };
+    db.rollback(); db.close();
+
+    // Missing published checkpoint must prevent startup, even with old WAL.
+    segment = dir+"/"+wal database segment name(u64(4));
+    đổi tên tệp(segment,dir+"/missing");
+    rejected = sai; thử { db = VDB WAL Database(dir); db.close(); } bắt lỗi(e) { rejected = đúng; };
+    nếu (!rejected) { ném "missing checkpoint accepted"; };
+    đổi tên tệp(dir+"/missing",segment);
+    db = VDB WAL Database(dir); db.close();
+    in "Storage database owner, single writer, startup redo and checkpoint: PASS";
+
+    // A torn BEGIN on a freshly published segment has no complete LSN.
+    path = dir+"/"+wal database segment name(u64(5));
+    writer = VDB WAL Segment Writer(path,dir,u64(5),u64(11),uuid,u64(4));
+    writer.close();
+    file = VDB Storage File(path,đúng);
+    file.write(64,[40,0,0,0,1,0,0]); file.sync(); file.close();
+    db = VDB WAL Database(dir);
+    file = VDB Storage File(path);
+    nếu (file.length() != 64) { ném "torn BEGIN not removed"; };
+    file.close();
+    db.begin(); db.update(id,0,1,[77,88]);
+    nếu (wal compare(db.commit(),u64(14)) != 0) { ném "torn BEGIN consumed LSN"; };
+    db.close();
+
+    // Preserve complete BEGIN/PAGE_IMAGE records, discard a partial image
+    // and consume the next LSN with ABORT. No uncommitted image is replayed.
+    path = dir+"/"+wal database segment name(u64(7));
+    writer = VDB WAL Segment Writer(path,dir,u64(7),u64(15),uuid,u64(6));
+    writer.append(wal record(1,u64(15),u64(15),0,[]));
+    image = wal stamp page(page new slots(id,2),id,u64(16));
+    writer.append(wal record(2,u64(16),u64(15),id,image));
+    writer.sync(); writer.close();
+    file = VDB Storage File(path,đúng);
+    prefix = file.read(0,file.length()); offset = file.length();
+    partial = [40,16,0,0,2];
+    lặp(i = 5; i < 50; i++) { thêm(partial,0); };
+    file.write(offset,partial); file.sync(); file.close();
+    db = VDB WAL Database(dir);
+    db.begin(); value = page lookup(db.read page(id),id,0,1);
+    nếu (value[0] != 77 || value[1] != 88) { ném "pending image replayed"; };
+    db.rollback(); db.close();
+    file = VDB Storage File(path);
+    nếu (file.length() != offset+40) { ném "repair size"; };
+    actual = file.read(0,offset);
+    lặp(i = 0; i < offset; i++) { nếu (prefix[i] != actual[i]) { ném "valid WAL prefix changed"; }; };
+    abort = wal read record(file.read(offset,40));
+    nếu (abort[KEY_TYPE] != 4 || wal compare(abort[KEY_STORAGE_LSN],u64(17)) != 0 ||
+        wal compare(abort[KEY_WAL_TXID],u64(15)) != 0) { ném "recovery ABORT mismatch"; };
+    file.close();
+
+    db = VDB WAL Database(dir);
+    db.begin(); db.update(id,0,1,[99,100]);
+    nếu (wal compare(db.commit(),u64(21)) != 0) { ném "LSN after recovery ABORT"; };
+    db.close();
+
+    // An intact commit followed by incomplete bytes must survive recovery.
+    path = dir+"/"+wal database segment name(u64(8));
+    file = VDB Storage File(path,đúng);
+    offset = file.length();
+    file.write(offset,[40,0,0]); file.sync(); file.close();
+    file = VDB Storage File(dir+"/data.vdb",đúng);
+    file.write(4096,page new slots(id,2)); file.sync(); file.close();
+    db = VDB WAL Database(dir);
+    db.begin(); value = page lookup(db.read page(id),id,0,1);
+    nếu (value[0] != 99 || value[1] != 100) { ném "committed prefix lost"; };
+    db.rollback(); db.close();
+    file = VDB Storage File(path);
+    nếu (file.length() != offset) { ném "committed segment tail length"; };
+    file.close();
+
+    // A complete pending BEGIN is closed by ABORT even without a torn record.
+    path = dir+"/"+wal database segment name(u64(9));
+    writer = VDB WAL Segment Writer(path,dir,u64(9),u64(22),uuid,u64(8));
+    writer.append(wal record(1,u64(22),u64(22),0,[]));
+    writer.sync(); writer.close();
+    db = VDB WAL Database(dir); db.close();
+    file = VDB Storage File(path);
+    abort = wal read record(file.read(104,40)); file.close();
+    nếu (abort[KEY_TYPE] != 4 || wal compare(abort[KEY_STORAGE_LSN],u64(23)) != 0) { ném "pending BEGIN ABORT"; };
+    db = VDB WAL Database(dir); db.begin(); db.update(id,0,1,[101]);
+    nếu (wal compare(db.commit(),u64(27)) != 0) { ném "LSN after pending BEGIN"; };
+    db.close();
+
+    // Complete bad CRC is corruption, never a repairable tail.
+    path = dir+"/"+wal database segment name(u64(11));
+    writer = VDB WAL Segment Writer(path,dir,u64(11),u64(28),uuid,u64(10)); writer.close();
+    file = VDB Storage File(path,đúng);
+    bad = wal record(1,u64(28),u64(28),0,[]); bad[32] = (bad[32]+1)%256;
+    file.write(64,bad); file.sync(); file.close();
+    rejected = sai;
+    thử { db = VDB WAL Database(dir); db.close(); } bắt lỗi(e) { rejected = e == ERR_WAL_CRC; };
+    nếu (!rejected) { ném "complete CRC corruption accepted"; };
+    file = VDB Storage File(path);
+    nếu (file.length() != 104 || file.read(96,1)[0] != bad[32]) { ném "corrupt WAL changed"; };
+    file.close();
+    in "Storage database torn-tail repair, ABORT, LSN continuity, committed prefix and corruption: PASS";
+};

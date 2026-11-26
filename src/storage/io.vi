@@ -1,0 +1,128 @@
+// Exact bounded I/O. The caller must enforce WAL-before-data ordering and
+// hold its database lock across every operation involving multiple files.
+nhập ..constants.*;
+nhập gói.nhập xuất.tệp thô.*;
+nhập gói.nhập xuất.tệp.thử khóa tệp;
+nhập gói.nhập xuất.tệp.mở khóa tệp;
+nhập gói.lõi.chuyển kiểu.loại của;
+
+hàm storage io error(message) {
+    trả về {KEY_VALUE:message,KEY_STORAGE_ERRNO:tệp thô mã lỗi()};
+};
+
+hàm storage io range(offset,n) {
+    nếu (loại của(offset) != TYPE_INTEGER || loại của(n) != TYPE_INTEGER ||
+        offset < 0 || n < 0 || n > 65536 || offset > 2147483647-n) { ném ERR_STORAGE_IO_RANGE; };
+};
+
+// Explicit directory sync; failure must prevent publication acknowledgement.
+hàm công khai storage sync directory(path) {
+    khi (tệp thô đồng bộ thư mục(path) != 0) {
+        nếu (tệp thô mã lỗi() != tệp thô lỗi gián đoạn()) { ném storage io error(ERR_STORAGE_IO_SYNC); };
+    };
+};
+
+lớp công khai VDB Storage Lock {
+    hàm công khai khởi tạo(path) {
+        mình.token = thử khóa tệp(path);
+        nếu (mình.token == 0) { ném ERR_STORAGE_IO_LOCK; };
+    };
+    hàm công khai close() {
+        nếu (mình.token != 0) { mở khóa tệp(mình.token); mình.token = 0; };
+    };
+};
+
+lớp công khai VDB Storage File {
+    // Mode 3 opens or creates without truncating. Only callers holding the
+    // database lock may open for mutation; recovery must verify existence.
+    hàm công khai khởi tạo(path,writable = sai) {
+        mode = 0; nếu (writable) { mode = 3; };
+        mình.token = rỗng; mình.failed = sai; mình.writable = writable;
+        khi (đúng) {
+            mình.token = tệp thô mở(path,mode);
+            nếu (mình.token != rỗng) { thoát; };
+            nếu (tệp thô mã lỗi() != tệp thô lỗi gián đoạn()) { ném storage io error(ERR_STORAGE_IO_OPEN); };
+        };
+        thử {
+            mình.size = mình.seek(0,2);
+        } bắt lỗi(e) {
+            tệp thô đóng(mình.token); mình.token = rỗng; ném e;
+        };
+    };
+
+    hàm riêng tư require open() {
+        nếu (mình.token == rỗng || mình.failed) { ném ERR_STORAGE_IO_STATE; };
+    };
+
+    hàm riêng tư seek(offset,origin) {
+        khi (đúng) {
+            position = tệp thô dịch(mình.token,offset,origin);
+            nếu (position >= 0) { trả về position; };
+            nếu (tệp thô mã lỗi() != tệp thô lỗi gián đoạn()) { ném storage io error(ERR_STORAGE_IO_READ); };
+        };
+    };
+
+    hàm công khai length() { mình.require open(); trả về mình.size; };
+
+    hàm công khai require writable() {
+        mình.require open(); nếu (!mình.writable) { ném ERR_STORAGE_IO_STATE; };
+    };
+
+    hàm công khai read(offset,n) {
+        mình.require open(); storage io range(offset,n);
+        nếu (offset+n > mình.size) { ném ERR_STORAGE_IO_RANGE; };
+        result = [];
+        thử {
+            nếu (mình.seek(offset,0) != offset) { ném ERR_STORAGE_IO_READ; };
+            khi (độ dài(result) < n) {
+                remaining = n-độ dài(result); buffer = [];
+                lặp(i = 0; i < remaining; i++) { thêm(buffer,0); };
+                got = tệp thô đọc(mình.token,buffer,remaining);
+                nếu (got < 0 && tệp thô mã lỗi() == tệp thô lỗi gián đoạn()) { bỏ qua; };
+                nếu (got <= 0 || got > remaining) { ném storage io error(ERR_STORAGE_IO_READ); };
+                lặp(i = 0; i < got; i++) { thêm(result,buffer[i]); };
+            };
+        } bắt lỗi(e) { mình.failed = đúng; ném e; };
+        trả về result;
+    };
+
+    hàm công khai write(offset,bytes) {
+        mình.require writable();
+        nếu (loại của(bytes) != TYPE_LIST) { ném ERR_STORAGE_IO_RANGE; };
+        n = độ dài(bytes); storage io range(offset,n);
+        nếu (offset > mình.size) { ném ERR_STORAGE_IO_RANGE; };
+        lặp(i = 0; i < n; i++) {
+            nếu (loại của(bytes[i]) != TYPE_INTEGER || bytes[i] < 0 || bytes[i] > 255) { ném ERR_STORAGE_IO_RANGE; };
+        };
+        tried = 0;
+        thử {
+            khi (tried < n) {
+                buffer = bytes;
+                nếu (tried > 0) {
+                    buffer = []; lặp(i = tried; i < n; i++) { thêm(buffer,bytes[i]); };
+                };
+                got = tệp thô ghi tại(mình.token,buffer,n-tried,offset+tried);
+                nếu (got < 0 && tệp thô mã lỗi() == tệp thô lỗi gián đoạn()) { bỏ qua; };
+                nếu (got <= 0 || got > n-tried) { ném storage io error(ERR_STORAGE_IO_WRITE); };
+                tried = tried+got;
+            };
+            nếu (offset+n > mình.size) { mình.size = offset+n; };
+        } bắt lỗi(e) { mình.failed = đúng; ném e; };
+    };
+
+    hàm công khai sync() {
+        mình.require writable();
+        thử {
+            khi (tệp thô đồng bộ(mình.token) != 0) {
+                nếu (tệp thô mã lỗi() != tệp thô lỗi gián đoạn()) { ném storage io error(ERR_STORAGE_IO_SYNC); };
+            };
+        } bắt lỗi(e) { mình.failed = đúng; ném e; };
+    };
+
+    hàm công khai close() {
+        nếu (mình.token == rỗng) { trả về; };
+        token = mình.token; mình.token = rỗng;
+        // Never retry close: the kernel may already have released the fd.
+        nếu (tệp thô đóng(token) != 0) { ném storage io error(ERR_STORAGE_IO_CLOSE); };
+    };
+};
