@@ -3,6 +3,7 @@ import http.client
 import json
 import math
 import os
+import secrets
 from pathlib import Path
 import socket
 import subprocess
@@ -12,6 +13,58 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = 'vdb-studio-test-token'
+
+
+def check_remote(request, directory):
+    """Exercise Studio against a real VDB server on a disposable catalog."""
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    token = secrets.token_hex(32)
+    catalog = directory / 'remote.json'
+    with (directory / 'remote.log').open('wb') as log:
+        process = subprocess.Popen(
+            [str(ROOT / 'vdb'), 'server', '--db', str(catalog), '--port', str(port),
+             '--allow-insecure-listen'],
+            cwd=ROOT, env=dict(os.environ, VDB_SERVER_TOKEN=token),
+            stdout=log, stderr=subprocess.STDOUT,
+        )
+        try:
+            for _ in range(300):
+                assert process.poll() is None, 'Remote test server exited'
+                try:
+                    with socket.create_connection(('127.0.0.1', port), timeout=.2):
+                        break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise AssertionError('Remote test server startup timeout')
+            remote = {'url': f'vdbc:vdb://127.0.0.1:{port}/DEFAULT',
+                      'token': token, 'timeoutMs': 10000, 'caFile': ''}
+            assert request('/api/catalog', {'remote': remote})['ok']
+            localhost = dict(remote, url=remote['url'].replace('127.0.0.1', 'localhost'))
+            assert request('/api/catalog', {'remote': localhost})['ok']
+            request('/api/catalog', {'remote': dict(remote, url=remote['url'].replace('127.0.0.1', 'unresolvable.invalid'), timeoutMs=1000)}, expected=400)
+            assert request('/api/catalog', {'remote': localhost})['ok']
+            assert not list(directory.glob('*.remote.tmp'))
+            request('/api/catalog', {'remote': dict(remote, token='b' * 64)}, expected=400)
+            request('/api/catalog', {'remote': dict(remote, timeoutMs=0)}, expected=400)
+            request('/api/catalog', {'remote': dict(remote, url=remote['url'].replace('DEFAULT', 'MISSING'))}, expected=400)
+            request('/api/query', {'remote': remote, 'sql': 'CREATE DATABASE demo; USE demo; CREATE TABLE sp (id INT PRIMARY KEY); INSERT INTO sp VALUES (42);'})
+            demo = dict(remote, url=remote['url'].replace('DEFAULT', 'DEMO'))
+            assert request('/api/catalog', {'remote': demo})['ok']
+            assert request('/api/query', {'remote': demo, 'sql': 'SELECT * FROM sp;'})['results'][0]['rows'] == [[42]]
+            assert request('/api/query', {'remote': demo, 'database': 'DEFAULT', 'sql': 'SHOW TABLES;'})['results'][0]['rows'] == []
+            for path in ('/api/guarded-query', '/api/validate', '/api/backup', '/api/restore'):
+                request(path, {'remote': demo, 'sql': 'DELETE FROM sp;'}, expected=400)
+            assert request('/api/query', {'remote': demo, 'sql': 'SELECT * FROM sp;'})['results'][0]['rows'] == [[42]]
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
 
 
 def main():
@@ -75,6 +128,7 @@ def main():
                                        capture_output=True, timeout=10)
             assert duplicate.returncode != 0 and 'không thể khóa cấu hình' in duplicate.stderr.decode()
             assert request('/api/workspace')['catalog'] == str(first)
+            check_remote(request, work)
             for path in ('/api/workspace', '/api/workspace/save', '/api/catalog', '/api/query', '/api/validate', '/api/guarded-query', '/api/backup', '/api/restore'):
                 request(path, expected=403, token='wrong')
                 request(path, expected=403, header_host='wrong.example')
@@ -204,10 +258,11 @@ def main():
         bad_before = bad.read_bytes()
         rejected_start({'VDB_STUDIO_DB': str(bad)})
         assert bad.read_bytes() == bad_before
-        with socket.socket() as occupied:
-            occupied.bind(('127.0.0.1', 0))
-            occupied.listen(1)
-            rejected_start({'VDB_STUDIO_PORT': str(occupied.getsockname()[1])})
+        for address in ('127.0.0.1', '0.0.0.0'):
+            with socket.socket() as occupied:
+                occupied.bind((address, 0))
+                occupied.listen(1)
+                rejected_start({'VDB_STUDIO_PORT': str(occupied.getsockname()[1])})
         process = start()
         try:
             assert request('/api/workspace')['workspace'] == saved

@@ -7,6 +7,11 @@ dir=$(CDPATH= cd -- "$(dirname -- "$state")" && pwd -P)
 VDB_STUDIO_STATE="$dir/$(basename -- "$state")"
 export VDB_STUDIO_STATE
 umask 077
+# V++ native hostname resolution expects an explicit hosts-file setting.
+export VPP_DNS_VI_HOSTS_FILE="${VPP_DNS_VI_HOSTS_FILE:-/etc/hosts}"
+export VPP_SOCKET_VI_ONLY="${VPP_SOCKET_VI_ONLY:-0}"
+export VDB_TLS_CA_FILE="${VDB_TLS_CA_FILE:-}"
+export VDB_STUDIO_REMOTE_REQUEST=''
 
 # Keep the lock inode in place; deleting it could split concurrent locks.
 exec 9>>"$VDB_STUDIO_STATE.lock"
@@ -16,6 +21,14 @@ case $(uname -s) in
             echo 'VDB Studio: không thể khóa cấu hình (có thể đang được phiên khác sử dụng).' >&2
             exit 1
         }
+        # Darwin permits a wildcard listener alongside an existing specific
+        # IPv4 listener. Studio's advertised loopback endpoint must be free.
+        if [ "$(uname -s)" = Darwin ] &&
+            /usr/sbin/lsof -nP -a -i4TCP:"${VDB_STUDIO_PORT:-8765}" -sTCP:LISTEN -Fn 2>/dev/null |
+            grep -Eq '^n(127\.0\.0\.1|\*):'; then
+            echo 'VDB Studio: cổng TCP đã được sử dụng.' >&2
+            exit 1
+        fi
         ;;
     Linux)
         flock -n 9 || {

@@ -1,0 +1,262 @@
+// VDBC — Vietnam Database Connectivity, implemented in V++.
+// Reuses the native V++ VDB Wire Protocol v1 client. No Java runtime required.
+nhập vdb_client.Kết Nối VDB;
+nhập vdbc_exception.Ngoại Lệ VDBC;
+nhập vdbc_exception.vdbc chuyển ngoại lệ;
+nhập vdbc_result.Tập Kết Quả VDBC;
+nhập vdbc_metadata.Siêu Dữ Liệu VDBC;
+nhập gói.văn bản.chuỗi.cắt chuỗi;
+nhập gói.văn bản.chuỗi.chuỗi thường;
+nhập gói.lõi.chuyển kiểu.loại của;
+
+// Parse an ASCII hostname/IPv4 URL with optional verified TLS transport.
+// The optional database is selected using a session-level use_database request.
+hàm công khai vdbc phân tích URL(url) {
+    nếu (loại của(url) != "chuỗi") { ném Ngoại Lệ VDBC("INVALID_URL", "URL phải là chuỗi", "22023"); };
+    // Match the scheme without changing the hostname or database spelling.
+    // The original schemes remain accepted for existing applications.
+    tiền tố = "";
+    dùng tls = sai;
+    các tiền tố = [["vdbc:vdb://", sai], ["vdbc:vdb+tls://", đúng],
+                    ["vdbc://", sai], ["vdbc+tls://", đúng]];
+    lặp(i = 0; i < độ dài(các tiền tố); i++) {
+        ứng viên = các tiền tố[i][0];
+        nếu (độ dài(url) >= độ dài(ứng viên) &&
+            chuỗi thường(cắt chuỗi(url, 0, độ dài(ứng viên))) == ứng viên) {
+            tiền tố = ứng viên;
+            dùng tls = các tiền tố[i][1];
+            thoát;
+        };
+    };
+    nếu (tiền tố == "") {
+        ném Ngoại Lệ VDBC("INVALID_URL", "URL phải bắt đầu bằng vdbc:vdb:// hoặc vdbc:vdb+tls://", "22023");
+    };
+    phần = cắt chuỗi(url, độ dài(tiền tố), độ dài(url) - độ dài(tiền tố));
+    dấu chéo = -1;
+    lặp(i = 0; i < độ dài(phần); i++) {
+        nếu (phần[i] == "/" && dấu chéo == -1) { dấu chéo = i; };
+    };
+    địa chỉ = phần;
+    database = "DEFAULT";
+    nếu (dấu chéo >= 0) {
+        địa chỉ = cắt chuỗi(phần, 0, dấu chéo);
+        database = cắt chuỗi(phần, dấu chéo + 1, độ dài(phần) - dấu chéo - 1);
+        nếu (độ dài(database) == 0) { ném Ngoại Lệ VDBC("INVALID_URL", "Tên database rỗng", "22023"); };
+    };
+
+    dấu hai chấm = -1;
+    lặp(i = 0; i < độ dài(địa chỉ); i++) {
+        nếu (địa chỉ[i] == ":") {
+            nếu (dấu hai chấm >= 0) { ném Ngoại Lệ VDBC("INVALID_URL", "Chỉ hỗ trợ hostname hoặc IPv4", "22023"); };
+            dấu hai chấm = i;
+        };
+    };
+    host = địa chỉ;
+    port = 8686;
+    nếu (dấu hai chấm >= 0) {
+        host = cắt chuỗi(địa chỉ, 0, dấu hai chấm);
+        chuỗi port = cắt chuỗi(địa chỉ, dấu hai chấm + 1, độ dài(địa chỉ) - dấu hai chấm - 1);
+        nếu (độ dài(chuỗi port) == 0 || độ dài(chuỗi port) > 5) { ném Ngoại Lệ VDBC("INVALID_URL", "Port không hợp lệ", "22023"); };
+        port = 0;
+        lặp(i = 0; i < độ dài(chuỗi port); i++) {
+            c = chuỗi port[i];
+            nếu (c < "0" || c > "9") { ném Ngoại Lệ VDBC("INVALID_URL", "Port phải là số nguyên", "22023"); };
+            port = port * 10 + (mã số chữ số(c));
+        };
+        nếu (port < 1 || port > 65535) { ném Ngoại Lệ VDBC("INVALID_URL", "Port ngoài phạm vi", "22023"); };
+    };
+
+    nếu (độ dài(host) == 0) { ném Ngoại Lệ VDBC("INVALID_URL", "Hostname rỗng", "22023"); };
+    lặp(i = 0; i < độ dài(host); i++) {
+        c = host[i];
+        chữ = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z");
+        số = c >= "0" && c <= "9";
+        nếu (!chữ && !số && c != "." && c != "-" && c != "_") {
+            ném Ngoại Lệ VDBC("INVALID_URL", "Hostname không hợp lệ", "22023");
+        };
+    };
+
+    lặp(i = 0; i < độ dài(database); i++) {
+        c = database[i];
+        chữ = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_";
+        số = c >= "0" && c <= "9";
+        nếu (!chữ && !(i > 0 && số)) { ném Ngoại Lệ VDBC("INVALID_URL", "Database không hợp lệ", "22023"); };
+    };
+    trả về {"host": host, "port": port, "database": database, "tls": dùng tls};
+};
+
+// Return the value of an ASCII digit without depending on host-language bindings.
+hàm mã số chữ số(c) {
+    chữ số = "0123456789";
+    lặp(i = 0; i < 10; i++) {
+        nếu (c == chữ số[i]) { trả về i; };
+    };
+    ném Ngoại Lệ VDBC("INVALID_URL", "Chữ số không hợp lệ", "22023");
+};
+
+// Placeholder scanner follows the server's single-quote and -- comment rules.
+hàm công khai vdbc đếm tham số(sql) {
+    nếu (loại của(sql) != "chuỗi" || độ dài(sql) == 0) {
+        ném Ngoại Lệ VDBC("INVALID_SQL", "SQL phải là chuỗi không rỗng", "42000");
+    };
+    trong chuỗi = sai;
+    trong chú thích = sai;
+    số lượng = 0;
+    i = 0;
+    khi (i < độ dài(sql)) {
+        c = sql[i];
+        tiếp = "";
+        nếu (i + 1 < độ dài(sql)) { tiếp = sql[i + 1]; };
+        nếu (trong chú thích) {
+            nếu (c == "\n") { trong chú thích = sai; };
+        } hoặc nếu (c == "'") {
+            nếu (trong chuỗi && tiếp == "'") { i++; }
+            hoặc { trong chuỗi = !trong chuỗi; };
+        } hoặc nếu (!trong chuỗi && c == "-" && tiếp == "-") {
+            trong chú thích = đúng;
+            i++;
+        } hoặc nếu (!trong chuỗi && c == "?") { số lượng++; };
+        i++;
+    };
+    trả về số lượng;
+};
+
+// V++ connection layer for VDBC applications.
+lớp công khai Kết Nối VDBC {
+    hàm công khai khởi tạo(url, token, thời gian chờ = 30000, tệp ca = "") {
+        cấu hình = vdbc phân tích URL(url);
+        mình.đã đóng = đúng;
+        mình.kết nối = rỗng;
+        thử {
+            mình.kết nối = Kết Nối VDB(cấu hình["host"], cấu hình["port"], token,
+                                      thời gian chờ, cấu hình["tls"], tệp ca);
+            nếu (cấu hình["database"] != "DEFAULT") {
+                mình.database = mình.kết nối.chọn database(cấu hình["database"]);
+            } hoặc { mình.database = "DEFAULT"; };
+        } bắt lỗi(e) {
+            nếu (mình.kết nối != rỗng) { mình.kết nối.đóng(); };
+            ném vdbc chuyển ngoại lệ(e, "CONNECTION_ERROR");
+        };
+        mình.đã đóng = sai;
+    };
+
+    hàm riêng tư cần mở() {
+        nếu (mình.đã đóng) { ném Ngoại Lệ VDBC("CLOSED_CONNECTION", "Kết nối đã đóng", "08003"); };
+    };
+
+    hàm công khai truy vấn(sql) {
+        mình.cần mở();
+        thử { trả về mình.kết nối.truy vấn(sql); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+
+    hàm công khai truy vấn tham số(sql, tham số) {
+        mình.cần mở();
+        thử { trả về mình.kết nối.truy vấn tham số(sql, tham số); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+
+    // Opt-in materialized ResultSet; raw result APIs remain available.
+    hàm công khai truy vấn kết quả(sql) {
+        trả về Tập Kết Quả VDBC(mình.truy vấn(sql));
+    };
+
+    hàm công khai truy vấn tham số kết quả(sql, tham số) {
+        trả về Tập Kết Quả VDBC(mình.truy vấn tham số(sql, tham số));
+    };
+
+    hàm công khai chuẩn bị(sql) {
+        mình.cần mở();
+        trả về Câu Lệnh VDBC(mình, sql);
+    };
+
+    hàm công khai siêu dữ liệu() {
+        mình.cần mở();
+        trả về Siêu Dữ Liệu VDBC(mình);
+    };
+
+    hàm công khai chọn database(tên) {
+        mình.cần mở();
+        thử { mình.database = mình.kết nối.chọn database(tên); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+        trả về mình.database;
+    };
+
+    hàm công khai ping() {
+        mình.cần mở();
+        thử { trả về mình.kết nối.ping(); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+
+    hàm công khai bắt đầu giao dịch() {
+        mình.cần mở();
+        thử { trả về mình.kết nối.bắt đầu giao dịch(); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+
+    hàm công khai xác nhận giao dịch() {
+        mình.cần mở();
+        thử { trả về mình.kết nối.xác nhận giao dịch(); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+
+    hàm công khai hoàn tác giao dịch() {
+        mình.cần mở();
+        thử { trả về mình.kết nối.hoàn tác giao dịch(); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+
+    hàm công khai đóng() {
+        nếu (mình.đã đóng) { trả về; };
+        mình.đã đóng = đúng;
+        thử { mình.kết nối.đóng(); }
+        bắt lỗi(e) { ném vdbc chuyển ngoại lệ(e); };
+    };
+};
+
+// Client-side parameter binding. Each execution sends values to the server.
+// The server currently performs escaped SQL-literal substitution per request.
+lớp công khai Câu Lệnh VDBC {
+    hàm công khai khởi tạo(kết nối, sql) {
+        mình.kết nối = kết nối;
+        mình.sql = sql;
+        mình.số tham số = vdbc đếm tham số(sql);
+        mình.giá trị = [];
+        mình.đã gắn = [];
+        lặp(i = 0; i < mình.số tham số; i++) {
+            thêm(mình.giá trị, rỗng);
+            thêm(mình.đã gắn, sai);
+        };
+        mình.đã đóng = sai;
+    };
+
+    hàm công khai gắn(vị trí, giá trị) {
+        nếu (mình.đã đóng) { ném Ngoại Lệ VDBC("CLOSED_STATEMENT", "Câu lệnh đã đóng", "HY010"); };
+        nếu (loại của(vị trí) != "số nguyên") { ném Ngoại Lệ VDBC("INVALID_PARAMETER", "Vị trí tham số phải là số nguyên", "07009"); };
+        nếu (vị trí < 1 || vị trí > mình.số tham số) { ném Ngoại Lệ VDBC("INVALID_PARAMETER", "Vị trí tham số ngoài phạm vi", "07009"); };
+        mình.giá trị[vị trí - 1] = giá trị;
+        mình.đã gắn[vị trí - 1] = đúng;
+    };
+
+    hàm công khai thực thi() {
+        nếu (mình.đã đóng) { ném Ngoại Lệ VDBC("CLOSED_STATEMENT", "Câu lệnh đã đóng", "HY010"); };
+        lặp(i = 0; i < mình.số tham số; i++) {
+            nếu (!mình.đã gắn[i]) { ném Ngoại Lệ VDBC("MISSING_PARAMETER", "Chưa gắn đủ tham số", "07001"); };
+        };
+        trả về mình.kết nối.truy vấn tham số(mình.sql, mình.giá trị);
+    };
+
+    hàm công khai thực thi kết quả() {
+        trả về Tập Kết Quả VDBC(mình.thực thi());
+    };
+
+    hàm công khai xóa tham số() {
+        nếu (mình.đã đóng) { ném Ngoại Lệ VDBC("CLOSED_STATEMENT", "Câu lệnh đã đóng", "HY010"); };
+        lặp(i = 0; i < mình.số tham số; i++) {
+            mình.giá trị[i] = rỗng;
+            mình.đã gắn[i] = sai;
+        };
+    };
+
+    hàm công khai đóng() { mình.đã đóng = đúng; };
+};

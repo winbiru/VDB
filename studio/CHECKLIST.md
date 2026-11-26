@@ -1,6 +1,6 @@
 # VDB Studio — Checklist triển khai giao diện desktop
 
-Ngày cập nhật: 18/11/2026
+Ngày cập nhật: 19/11/2026
 
 Mục tiêu: xây dựng môi trường quản trị SQL desktop có đầy đủ các khu vực làm việc trong ảnh MySQL Workbench tham chiếu, sử dụng nhận diện VDB Studio và engine V++ hiện tại. Giữ nguyên các chức năng đã có và kết nối mọi thao tác mới với engine thực tế.
 
@@ -178,6 +178,7 @@ Lưu ý kiểm thử: lần chạy desktop end-to-end trước đây trong sandb
 | 4 | Query Editor (3), Output (9), Result Grid | Quy trình soạn, chạy, xem, sửa và xuất dữ liệu | Đã triển khai, chờ nghiệm thu GUI |
 | 5 | SQL Additions (8) | Context Help và snippets hoạt động, lưu cấu hình | Đã triển khai, chờ nghiệm thu GUI |
 | 6 | Mở rộng engine (P2) | Thêm tính năng SQL, metadata và server trước khi kích hoạt UI phụ thuộc | Đang triển khai |
+| 7 | VDB Server và hệ sinh thái driver (P2) | Ứng dụng ngoài kết nối qua VDBC native V++, thực thi SQL có tham số; tiếp tục phát triển giao dịch, phân quyền và adapter cho các ngôn ngữ khác | Đang triển khai (TCP/VDBC MVP) |
 
 ### Giai đoạn 1 — Kết quả triển khai ngày 18/11/2026
 
@@ -509,6 +510,89 @@ Checklist chính giữ **80/92 (87.0%)**; các mục engine bổ sung được t
 - [ ] Mở rộng benchmark cho dữ liệu lớn, khóa REAL/BOOLEAN, index nhiều cột, độ chính xác thống kê, chi phí I/O và SQL end-to-end; tiếp tục thống kê tổng quát, kế hoạch bushy và memory budget/spill.
 
 Checklist chính giữ **80/92 (87.0%)**. Các số đo trên phản ánh lựa chọn toán tử với số cặp khớp chính xác, không phải tốc độ toàn truy vấn; hệ số compound index và khôi phục thứ tự vẫn là heuristic. HTTP Studio/WKWebView và Finder còn chờ nghiệm thu.
+
+## Giai đoạn 7 — VDB Server và hệ sinh thái driver
+
+Mục tiêu: đưa VDB từ catalog cục bộ thành hệ quản trị cơ sở dữ liệu client/server, cung cấp giao thức kết nối độc lập với Studio. **VDBC (Vietnam Database Connectivity) là API/driver chính thức, viết bằng V++**, cùng với VDB Server và SQL engine. Các adapter cho ngôn ngữ khác sẽ tích hợp qua giao thức VDB theo nhu cầu.
+
+Các mục giai đoạn 7 được theo dõi riêng, độc lập với bộ đếm UI 80/92 (87.0%). Hiện VDB có HTTP API của Studio dùng token phiên, catalog JSON và giao dịch trong một batch, server TCP thử nghiệm, lớp giao vận V++ và VDBC native V++ bản MVP. Phiên TCP đã hỗ trợ giao dịch xuyên request theo bản sao catalog và kiểm tra xung đột optimistic. Xác thực nhiều người dùng, WAL/MVCC, xử lý đồng thời và adapter của các hệ sinh thái còn phải triển khai.
+
+### 7.1 — VDB Wire Protocol và VDB Server độc lập (ưu tiên rất cao)
+
+- [x] Bản thử nghiệm TCP Wire Protocol v1 gồm framing 4 byte big-endian, JSON UTF-8, handshake token/version, request ID, lỗi cơ bản, giới hạn khung 1 MiB; build V++, framing Python offline và TCP end-to-end trên localhost PASS ngày 20/11/2026.
+- [x] Kiểm thử byte/UTF-8 trực tiếp bằng V++ với mọi vị trí chia frame, ký tự nhiều byte bị chia đôi và hai frame gộp liền nhau; kiểm thử offline Python cho framing, handshake, phiên bản, request ID và lỗi UTF-8. `make test-server-offline` PASS ngày 20/11/2026.
+- [x] Có launcher `vdb server` (port, catalog, token), client Python mẫu và đặc tả giao thức; đóng gói binary server và bổ sung bước test-server vào workflow CI (chưa xác nhận CI thực tế).
+- [x] Thêm `--client-timeout-ms` (1000–300000, mặc định 30000), xác minh đầu vào từ launcher, áp dụng timeout cho socket sau accept và đóng kết nối lỗi/không hoạt động để phục vụ lượt tiếp theo. Các trường hợp idle header, idle payload và idle client PASS qua TCP localhost ngày 20/11/2026.
+- [x] Client V++ thử nghiệm có API khởi tạo kết nối/handshake, truy vấn SQL theo batch, xử lý phản hồi/lỗi và đóng socket. Có ví dụ ứng dụng ngoài VDB; build, đối chiếu byte framing và kết nối thực với server (kể cả token sai) PASS ngày 20/11/2026. Các API driver nâng cao còn chờ triển khai.
+- [x] Bổ sung `ping/pong` (sau handshake) vào server và capabilities, hỗ trợ `ping()` ở V++ native client và Python client mẫu; kiểm thử framing offline, phản hồi ping sai định dạng và ping trên TCP localhost PASS.
+- [x] Thêm lệnh `use_database` cho từng kết nối, chuẩn hóa và kiểm tra tên database theo lexer SQL, xác nhận tồn tại trước khi đổi trạng thái, tự áp dụng `USE` vào mỗi batch CLI và bỏ kết quả nội bộ. API `chọn database(tên)` cho native V++, `use_database(name)` cho Python và TCP E2E PASS; kiểm thử tên database sai kiểu cũng đã ngăn lỗi runtime V++ AOT. Trạng thái database và giao dịch được giữ trong phiên TCP.
+- [x] Hỗ trợ tham số vị trí `?` trong request `query` qua mảng `params`, escape chuỗi, xử lý dấu nháy kép `''` và comment `--`, kiểm tra số lượng/kiểu dữ liệu. Python `query(sql, params)` và native V++ `truy vấn tham số(sql, danh sách)` PASS qua TCP thật với chuỗi Unicode/dấu nháy đơn và boolean ngày 20/11/2026. Cơ chế tạm thời gắn literal ở server trước khi chuyển cho CLI, chưa có prepared statement handle trong SQL engine.
+- [ ] Đặc tả VDB Wire Protocol trên TCP: framing, handshake, phiên bản/capabilities, encoding UTF-8, kiểu dữ liệu và NULL, request ID, thông báo lỗi và giới hạn kích thước gói tin.
+- [ ] Xây dựng server bằng V++ với lệnh khởi động độc lập (dự kiến `vdb server`), cấu hình host/port, thư mục dữ liệu, timeout, giới hạn kết nối, logging và shutdown an toàn.
+- [ ] Tích hợp SQL engine trực tiếp vào tiến trình server, quản lý catalog/database phía server và vòng đời phiên kết nối; duy trì tương thích CLI/Studio hiện tại.
+- [ ] Hỗ trợ thực thi SQL, trả metadata cột, hàng dữ liệu, số hàng bị ảnh hưởng, mã lỗi/SQLSTATE, nhiều kết quả và truyền kết quả theo từng phần.
+- [ ] Kiểm thử giao thức với client độc lập: phiên bản không tương thích, gói tin thiếu/sai, ngắt kết nối, timeout, truy vấn Unicode và kết quả lớn. Framing/handshake offline và các trường hợp TCP thực tế (trừ kết quả lớn) PASS ngày 20/11/2026; còn kiểm thử kết quả lớn và xác nhận CI macOS/Linux.
+
+### 7.2 — Xác thực, session và giao dịch (ưu tiên rất cao)
+
+- [ ] Xác thực username/password an toàn, lưu mật khẩu dưới dạng hash có salt, hỗ trợ TLS và xác minh chứng chỉ; mặc định chỉ lắng nghe loopback.
+- [ ] Quản lý users/roles/privileges trên database và đối tượng; kiểm tra quyền phía server cho từng thao tác, cô lập catalog giữa các người dùng.
+- [ ] Session riêng cho mỗi kết nối: database hiện tại, autocommit, timeout, trạng thái phiên và giải phóng tài nguyên khi ngắt kết nối.
+- [x] Hoàn thiện phần chọn database của session TCP thử nghiệm: mỗi kết nối khởi tạo tại `DEFAULT`, `use_database` chỉ lưu sau khi CLI xác nhận tồn tại, câu lệnh query tiếp theo dùng database đã chọn và kết nối mới được đặt lại `DEFAULT`. Helper V++ và kịch bản TCP localhost PASS ngày 20/11/2026.
+- [ ] Prepared statement trong engine với placeholder `?`, bind tham số có kiểu dữ liệu, NULL, thực thi lặp lại và giải phóng statement; tham số được xử lý riêng khỏi cú pháp SQL. Server hiện có binding literal theo request, chưa có statement handle.
+- [x] MVP `begin`/`commit`/`rollback` xuyên nhiều request trong phiên TCP: bản sao toàn catalog, đọc dữ liệu chưa commit trong phiên, kiểm tra xung đột với thay đổi CLI bên ngoài khi commit, rollback khi close/EOF và cleanup stage; đã có ca TCP E2E trong `tests/server_protocol.py`.
+- [ ] Hoàn thiện quy tắc isolation, xử lý tranh chấp nhiều client đồng thời, WAL, phục hồi sự cố, MVCC và giới hạn thời gian giao dịch cho cơ chế transaction production-grade.
+- [ ] Hủy truy vấn, giới hạn tài nguyên, quản lý nhiều kết nối đồng thời, audit log và kiểm thử tính nhất quán dữ liệu khi có lỗi hoặc server khởi động lại.
+
+### 7.3 — VDB Wire Client bằng V++ (ưu tiên rất cao)
+
+- [x] Native V++ client v1 kết nối, handshake, ping, chọn database, query với tham số Unicode/boolean và đóng kết nối qua TCP với server thật; thử token sai và giải phóng socket PASS ngày 20/11/2026.
+- [x] Lớp giao vận `driver/vdb_client.vi` viết bằng V++, sử dụng VDB Wire Protocol v1 và cung cấp connect, query có tham số, ping, chọn database, nhận kết quả/lỗi và close. Lớp VDBC sử dụng lại lớp này.
+- [x] Giao dịch xuyên request qua `bắt đầu giao dịch()`/`xác nhận giao dịch()`/`hoàn tác giao dịch()` trong `driver/vdb_client.vi` và `driver/vdbc.vi` qua TCP.
+- [x] Nghiệm thu TLS native V++ AOT cho VDBC: tích hợp TLS 1.3 thuần V++, CA PEM tùy chỉnh, kiểm tra hostname và lỗi `TLS_ERROR` (`08001`).
+- [ ] Server-side prepared statement handles.
+- [x] TLS server listener native V++ với chứng chỉ Ed25519 và khóa seed 32 byte; kiểm thử Python và VDBC native kết nối trực tiếp, truy vấn và giao dịch qua TLS.
+- [ ] C ABI ổn định cho ứng dụng C/C++, quy ước quản lý bộ nhớ, thread-safety và đóng gói thư viện theo nền tảng.
+- [ ] Kiểm thử client/server end-to-end đầy đủ cho nhiều kết nối đồng thời, xác thực người dùng và lỗi mạng phức tạp. Có ca truy vấn tham số và transaction qua nhiều request; TLS native V++ có ca kiểm thử end-to-end cho CA/hostname/commit/rollback.
+
+### 7.4 — VDBC Native Driver bằng V++ (ưu tiên rất cao)
+
+- [x] Triển khai `driver/vdbc.vi` bằng V++, cung cấp `Kết Nối VDBC(url, token)` và URL `vdbc://host:port/database` (TCP) hoặc `vdbc+tls://host:port/database` (TLS client); cổng mặc định 8686 và database mặc định DEFAULT. Parser kiểm tra scheme, host, cổng và định danh database; hỗ trợ hostname ASCII và IPv4.
+- [x] API kết nối `ping()`, `truy vấn(sql)`, `truy vấn tham số(sql, params)`, `chọn database(tên)`, `chuẩn bị(sql)` và `đóng()`; có ví dụ ứng dụng V++ độc lập trong `examples/vdbc_application.vi`.
+- [x] `Câu Lệnh VDBC` cho phép gắn tham số từ vị trí 1, kiểm tra tham số còn thiếu, thực thi lại, xóa tham số và đóng. Placeholder scanner bỏ qua `?` trong chuỗi SQL và comment `--`. Đây là client-side binding sử dụng server v1, chưa có prepared statement handles ở engine.
+- [x] `driver/vdbc_exception.vi` định nghĩa `Ngoại Lệ VDBC` có `code`, `sqlstate`, `message`; chuyển lỗi wire sang exception trong VDBC và phát sinh lỗi có cấu trúc cho tham số, trạng thái kết nối/câu lệnh và con trỏ kết quả.
+- [x] `driver/vdbc_result.vi` cung cấp `Tập Kết Quả VDBC` duyệt hàng, cột theo tên/vị trí, NULL, metadata, affected rows và nhiều kết quả SQL trong batch. API ResultSet là tùy chọn, không thay đổi kết quả thô.
+- [x] `driver/vdbc_metadata.vi` bổ sung `Siêu Dữ Liệu VDBC` bằng V++ với `danh sách database()`, `danh sách bảng()` theo database đang chọn và `danh sách cột(tên bảng)` lấy tên, kiểu, giới hạn và các cờ ràng buộc từ `DESCRIBE`; kiểm tra định danh trước khi tạo SQL, chuẩn hóa cờ `0/1` thành luận lý và phát hiện cờ không hợp lệ. Có kiểm thử offline và TCP.
+- [x] Kiểm thử offline bằng V++ trong `tests/vdbc_offline.vi` cho URL và placeholder; tích hợp `tests/vdbc_integration.vi` vào bộ test TCP cho dữ liệu Unicode và câu lệnh có tham số.
+- [x] VDBC native V++ có `bắt đầu giao dịch()`, `xác nhận giao dịch()`, `hoàn tác giao dịch()` trên cùng kết nối qua nhiều request; kiểm thử rollback và commit, lỗi giao dịch lồng nhau và trạng thái sau commit bằng app V++.
+- [x] Python TLS client với `--tls`, `--ca-file` kết nối trực tiếp listener TLS native V++ với chứng chỉ Ed25519 PEM và khóa seed 32 byte. Kiểm thử CA/hostname, commit/rollback qua TLS trong `tests/server_protocol.py`.
+- [x] Nghiệm thu kết nối TLS native V++ cho `vdbc+tls://` với CA PEM tùy chỉnh, DNS SAN, từ chối chứng chỉ không tin cậy và không fallback TCP.
+- [ ] Hỗ trợ server-side prepared statements có kiểu dữ liệu, tự động quản lý autocommit, xác thực theo người dùng khi server hoàn thiện.
+- [ ] Metadata API nâng cao (index, khóa ngoại, view và kiểu dữ liệu mở rộng), SQLSTATE chuẩn hóa toàn diện theo loại lỗi server, timeout/cancellation, connection pool và đóng gói/phát hành VDBC thành SDK có phiên bản.
+
+### 7.5 — Hibernate Dialect và ORM (ưu tiên cao)
+
+- [ ] VDB Hibernate Dialect: ánh xạ kiểu, DDL, khóa chính, pagination, generated keys và các khả năng SQL thực sự được engine hỗ trợ.
+- [ ] Kiểm thử Spring Data JPA/Hibernate với CRUD, quan hệ, prepared statement, transaction, schema validation và migration phù hợp khả năng VDB.
+
+### 7.6 — Driver và SDK cho các hệ sinh thái khác
+
+- [ ] Tùy chọn — Java/JDBC compatibility adapter cho `java.sql.Driver`, `Connection`, `Statement`, `PreparedStatement`, `ResultSet` và metadata; ánh xạ sang giao thức VDB. Kiểm thử Java 17/21, Spring JDBC/Spring Boot, HikariCP và công cụ IDE khi đủ năng lực server.
+- [ ] Ưu tiên cao — Python: DB-API 2.0, phân phối PyPI; kiểm thử Python/FastAPI và tích hợp SQLAlchemy/Django qua dialect/backend phù hợp.
+- [ ] Ưu tiên cao — ODBC: driver/DSN, metadata, kiểu dữ liệu, binding và transaction; kiểm thử Excel, Power BI và ứng dụng ODBC.
+- [ ] Ưu tiên cao — Node.js/TypeScript: API async, connection pool, prepared statement và transaction; phát hành npm, kiểm thử NestJS.
+- [ ] Ưu tiên trung bình — .NET: ADO.NET provider, phát hành NuGet; kiểm thử C#/ASP.NET.
+- [ ] Ưu tiên trung bình — Go: `database/sql/driver`, context cancellation, pooling và transaction; phát hành Go module.
+- [ ] Ưu tiên trung bình — Rust: client crate với API sync/async phù hợp, kiểu dữ liệu và transaction; phát hành crates.io.
+
+### 7.7 — Tích hợp Studio, tài liệu và nghiệm thu
+
+- [ ] VDB Studio hỗ trợ hồ sơ kết nối từ xa, xác thực/TLS, session, quản trị server, users/privileges, transaction và hủy truy vấn; nghiệm thu các mục P2 liên quan trong checklist UI.
+- [ ] Tài liệu đặc tả wire protocol có phiên bản, cấu hình server, connection string, API driver, ví dụ ứng dụng và ma trận tương thích server/driver/hệ điều hành.
+- [ ] CI kiểm thử hợp đồng giao thức chung cho các driver, kiểm thử tương thích ngược, kết nối đồng thời, lỗi mạng, SQLSTATE, transaction và Unicode.
+- [ ] Nghiệm thu ứng dụng độc lập kết nối VDB Server qua TCP/TLS, thực hiện CRUD có tham số, commit/rollback và kiểm tra phân quyền bằng VDBC native V++; tiếp tục nghiệm thu các adapter theo nhu cầu.
+
+Thứ tự ưu tiên: 7.1 (server/wire) → 7.3 (transport V++) → 7.4 (VDBC native V++) → 7.2 (an toàn và giao dịch) → 7.5/7.6 (ORM và adapter); tài liệu, kiểm thử và tích hợp ở 7.7 thực hiện cùng từng phần. Các adapter Java/JDBC phục vụ khả năng tương thích về sau, không phải triển khai chính thức của VDBC. Các mục chưa triển khai đều để trạng thái `[ ]`.
 
 ## Distribution — CI/CD, cài đặt và nâng cấp
 

@@ -1,0 +1,21 @@
+// VDB_SERVER_TOKEN='<server token>' ./build/vdb-native-client-example
+nhập ..driver.vdb_client.Kết Nối VDB;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.lõi.chuyển kiểu.thành số nguyên;
+
+hàm chính() {
+    token = đọc biến môi trường("VDB_SERVER_TOKEN", "");
+    máy chủ = đọc biến môi trường("VDB_HOST", "127.0.0.1");
+    cổng = thành số nguyên(đọc biến môi trường("VDB_PORT", "8686"));
+    kết nối = Kết Nối VDB(máy chủ, cổng, token);
+    thử {
+        kết nối.ping();
+        kết nối.chọn database("default");
+        in json tạo(kết nối.truy vấn("SHOW DATABASES;"));
+    } bắt lỗi(e) {
+        kết nối.đóng();
+        ném e;
+    };
+    kết nối.đóng();
+};

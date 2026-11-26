@@ -1,0 +1,140 @@
+// Called by tests/server_protocol.py after it creates demo.names and demo.flags.
+nhập ..driver.vdbc.Kết Nối VDBC;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.lõi.chuyển kiểu.thành số nguyên;
+nhập gói.dữ liệu.json.json.json tạo;
+
+hàm chính() {
+    token = đọc biến môi trường("VDB_SERVER_TOKEN", "");
+    host = đọc biến môi trường("VDB_HOST", "127.0.0.1");
+    port = đọc biến môi trường("VDB_PORT", "8686");
+    kết nối = Kết Nối VDBC("vdbc:vdb://" + host + ":" + port + "/demo", token);
+    thử {
+        nếu (!kết nối.ping()) { ném "VDBC ping failed"; };
+        metadata = kết nối.siêu dữ liệu();
+        database = metadata.danh sách database();
+        nếu (độ dài(database) < 2 || database[0] != "DEFAULT" || database[1] != "DEMO") {
+            ném "VDBC databases metadata mismatch";
+        };
+        bảng = metadata.danh sách bảng();
+        nếu (độ dài(bảng) != 2 || bảng[0] != "NAMES" || bảng[1] != "FLAGS") {
+            ném "VDBC tables metadata mismatch";
+        };
+        cột tên = metadata.danh sách cột("names");
+        nếu (độ dài(cột tên) != 2 || cột tên[0]["name"] != "ID" ||
+            cột tên[0]["type"] != "INT" || !cột tên[0]["primary_key"] ||
+            cột tên[1]["name"] != "LABEL" || cột tên[1]["type"] != "TEXT" ||
+            cột tên[0]["not_null"] != đúng || cột tên[0]["primary_key"] != đúng ||
+            cột tên[1]["unique"] != sai) {
+            ném "VDBC DESCRIBE names mismatch";
+        };
+        cột cờ = metadata.danh sách cột("flags");
+        nếu (độ dài(cột cờ) != 2 || cột cờ[1]["name"] != "ACTIVE" ||
+            cột cờ[1]["type"] != "BOOLEAN") { ném "VDBC DESCRIBE flags mismatch"; };
+        câu = kết nối.chuẩn bị("SELECT label FROM names WHERE id = ?; -- ?");
+        chưa gắn = sai;
+        thử { câu.thực thi(); } bắt lỗi(e) {
+            nếu (e.code != "MISSING_PARAMETER" || e.sqlstate != "07001") { ném e; };
+            chưa gắn = đúng;
+        };
+        nếu (!chưa gắn) { ném "VDBC accepted an unbound parameter"; };
+
+        câu.gắn(1, 2);
+        tập = câu.thực thi kết quả();
+        nếu (tập.số kết quả() != 1 || tập.số cột() != 1 || tập.số hàng() != 1 ||
+            !tập.tiếp() || tập.lấy("label") != "O'Reilly'); DROP TABLE names; -- 🚀") {
+            ném "VDBC ResultSet integration mismatch";
+        };
+        nếu (tập.tiếp() || tập.tiếp kết quả()) { ném "VDBC ResultSet exhausted mismatch"; };
+        tập.đóng();
+        a = câu.thực thi();
+        câu.gắn(1, 1);
+        b = câu.thực thi();
+        nếu (a[0]["columns"][0] != "LABEL" || độ dài(a[0]["rows"]) != 1 ||
+            độ dài(b[0]["rows"]) != 1) { ném "VDBC result shape mismatch"; };
+        nếu (a[0]["rows"][0][0] == b[0]["rows"][0][0]) { ném "VDBC repeated bind failed"; };
+
+        câu.xóa tham số();
+        chưa gắn = sai;
+        thử { câu.thực thi(); } bắt lỗi(e) { chưa gắn = đúng; };
+        nếu (!chưa gắn) { ném "VDBC clear params failed"; };
+        câu.gắn(1, 2);
+        chạy lại = câu.thực thi();
+        nếu (độ dài(chạy lại[0]["rows"]) != 1 ||
+            chạy lại[0]["rows"][0][0] != a[0]["rows"][0][0]) {
+            ném "VDBC repeat query mismatch";
+        };
+        câu.đóng();
+        bị đóng = sai;
+        thử { câu.thực thi(); } bắt lỗi(e) {
+            nếu (e.code != "CLOSED_STATEMENT") { ném e; };
+            bị đóng = đúng;
+        };
+        nếu (!bị đóng) { ném "VDBC closed statement reused"; };
+
+        // The server handles SQL NULL values as JSON null in parameters.
+        result = kết nối.truy vấn tham số("SELECT label FROM names WHERE id = ?;", [999]);
+        nếu (độ dài(result[0]["rows"]) != 0) { ném "VDBC missing row mismatch"; };
+        tập trống = kết nối.truy vấn tham số kết quả("SELECT label FROM names WHERE id = ?;", [999]);
+        nếu (tập trống.số hàng() != 0 || tập trống.tiếp()) { ném "VDBC empty ResultSet failed"; };
+        tập trống.đóng();
+        lỗi SQL = sai;
+        thử { kết nối.truy vấn("THIS IS NOT SQL;"); }
+        bắt lỗi(e) {
+            nếu (e.code != "QUERY_ERROR" || e.sqlstate != "HY000") { ném e; };
+            lỗi SQL = đúng;
+        };
+        nếu (!lỗi SQL) { ném "VDBC server exception missing"; };
+        nếu (!kết nối.bắt đầu giao dịch()) { ném "VDBC begin failed"; };
+        lỗi lồng = sai;
+        thử { kết nối.bắt đầu giao dịch(); }
+        bắt lỗi(e) {
+            nếu (e.code != "TRANSACTION_ERROR") { ném e; };
+            lỗi lồng = đúng;
+        };
+        nếu (!lỗi lồng) { ném "VDBC nested begin accepted"; };
+        kết nối.truy vấn tham số("INSERT INTO names VALUES (?, ?);", [751, "Chưa commit 🚀"]);
+        đã chèn = kết nối.truy vấn tham số("SELECT label FROM names WHERE id = ?;", [751]);
+        nếu (độ dài(đã chèn[0]["rows"]) != 1) { ném "VDBC uncommitted read failed"; };
+        nếu (!kết nối.hoàn tác giao dịch()) { ném "VDBC rollback failed"; };
+        đã hủy = kết nối.truy vấn("SELECT label FROM names WHERE id = 751;");
+        nếu (độ dài(đã hủy[0]["rows"]) != 0) { ném "VDBC rollback persisted row"; };
+        nếu (!kết nối.bắt đầu giao dịch()) { ném "VDBC second begin failed"; };
+        kết nối.truy vấn tham số("INSERT INTO names VALUES (?, ?);", [752, "Đã commit 🎉"]);
+        nếu (!kết nối.xác nhận giao dịch()) { ném "VDBC commit failed"; };
+        đã lưu = kết nối.truy vấn("SELECT label FROM names WHERE id = 752;");
+        nếu (độ dài(đã lưu[0]["rows"]) != 1 ||
+            đã lưu[0]["rows"][0][0] != "Đã commit 🎉") { ném "VDBC commit lost data"; };
+        không có tx = sai;
+        thử { kết nối.hoàn tác giao dịch(); }
+        bắt lỗi(e) {
+            nếu (e.code != "TRANSACTION_ERROR") { ném e; };
+            không có tx = đúng;
+        };
+        nếu (!không có tx) { ném "VDBC rollback outside transaction accepted"; };
+        kết nối.chọn database("DEFAULT");
+        nếu (kết nối.database != "DEFAULT") { ném "VDBC database change failed"; };
+        nếu (độ dài(metadata.danh sách bảng()) != 0) {
+            ném "VDBC metadata did not follow selected database";
+        };
+        in json tạo({"first": a, "second": b});
+    } bắt lỗi(e) {
+        kết nối.đóng();
+        ném e;
+    };
+    kết nối.đóng();
+    kết nối.đóng();
+    bị đóng = sai;
+    thử { kết nối.ping(); } bắt lỗi(e) {
+        nếu (e.code != "CLOSED_CONNECTION" || e.sqlstate != "08003") { ném e; };
+        bị đóng = đúng;
+    };
+    nếu (!bị đóng) { ném "VDBC closed connection reused"; };
+    bị đóng = sai;
+    thử { metadata.danh sách bảng(); }
+    bắt lỗi(e) {
+        nếu (e.code != "CLOSED_CONNECTION") { ném e; };
+        bị đóng = đúng;
+    };
+    nếu (!bị đóng) { ném "VDBC metadata reused closed connection"; };
+};

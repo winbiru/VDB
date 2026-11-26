@@ -1,0 +1,24 @@
+// End-to-end test for positional parameters sent by the V++ native client.
+// The Python TCP integration suite creates demo.names and demo.flags first.
+nhập ..driver.vdb_client.Kết Nối VDB;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.lõi.chuyển kiểu.thành số nguyên;
+
+hàm chính() {
+    token = đọc biến môi trường("VDB_SERVER_TOKEN", "");
+    máy chủ = đọc biến môi trường("VDB_HOST", "127.0.0.1");
+    cổng = thành số nguyên(đọc biến môi trường("VDB_PORT", "8686"));
+    kết nối = Kết Nối VDB(máy chủ, cổng, token);
+    thử {
+        kết nối.chọn database("demo");
+        tên = kết nối.truy vấn tham số("SELECT label FROM names WHERE id = ?;", [2]);
+        bật = kết nối.truy vấn tham số("SELECT id FROM flags WHERE active = ?;", [đúng]);
+        tắt = kết nối.truy vấn tham số("SELECT id FROM flags WHERE active = ?;", [sai]);
+        in json tạo({"quoted": tên, "enabled": bật, "disabled": tắt});
+    } bắt lỗi(e) {
+        kết nối.đóng();
+        ném e;
+    };
+    kết nối.đóng();
+};

@@ -1,0 +1,121 @@
+// VDBC metadata API backed by the SQL commands supported by VDB v1.
+// Metadata is read from the connection's currently selected database.
+nhập vdbc_exception.Ngoại Lệ VDBC;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.văn bản.chuỗi.chuỗi hoa;
+nhập gói.bộ sưu tập.từ điển.lấy từ điển;
+
+// Table identifiers are interpolated into DESCRIBE. Validate before building SQL.
+hàm vdbc kiểm tên bảng(tên) {
+    nếu (loại của(tên) != "chuỗi") {
+        ném Ngoại Lệ VDBC("INVALID_IDENTIFIER", "Tên bảng phải là định danh SQL", "42000");
+    };
+    nếu (độ dài(tên) == 0) {
+        ném Ngoại Lệ VDBC("INVALID_IDENTIFIER", "Tên bảng phải là định danh SQL", "42000");
+    };
+    lặp(i = 0; i < độ dài(tên); i++) {
+        c = tên[i];
+        chữ = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_";
+        số = c >= "0" && c <= "9";
+        nếu (!chữ && !(i > 0 && số)) {
+            ném Ngoại Lệ VDBC("INVALID_IDENTIFIER", "Tên bảng chứa ký tự không hợp lệ", "42000");
+        };
+    };
+    trả về chuỗi hoa(tên);
+};
+
+hàm vdbc metadata hàng(kết quả, cột mong đợi) {
+    nếu (loại của(kết quả) != "danh sách") {
+        ném Ngoại Lệ VDBC("INVALID_METADATA", "Phản hồi metadata thiếu kết quả", "HY000");
+    };
+    nếu (độ dài(kết quả) != 1) {
+        ném Ngoại Lệ VDBC("INVALID_METADATA", "Phản hồi metadata thiếu kết quả", "HY000");
+    };
+    nếu (loại của(kết quả[0]) != "từ điển") {
+        ném Ngoại Lệ VDBC("INVALID_METADATA", "Phản hồi metadata thiếu kết quả", "HY000");
+    };
+    bản ghi = kết quả[0];
+    cột = lấy từ điển(bản ghi, "columns", rỗng);
+    hàng = lấy từ điển(bản ghi, "rows", rỗng);
+    nếu (loại của(cột) != "danh sách" || loại của(hàng) != "danh sách") {
+        ném Ngoại Lệ VDBC("INVALID_METADATA", "Phản hồi metadata sai cấu trúc", "HY000");
+    };
+    nếu (độ dài(cột) != độ dài(cột mong đợi)) {
+        ném Ngoại Lệ VDBC("INVALID_METADATA", "Phản hồi metadata sai cấu trúc", "HY000");
+    };
+    lặp(i = 0; i < độ dài(cột); i++) {
+        nếu (loại của(cột[i]) != "chuỗi" || chuỗi hoa(cột[i]) != cột mong đợi[i]) {
+            ném Ngoại Lệ VDBC("INVALID_METADATA", "Tên cột metadata không khớp", "HY000");
+        };
+    };
+    lặp(i = 0; i < độ dài(hàng); i++) {
+        nếu (loại của(hàng[i]) != "danh sách") {
+            ném Ngoại Lệ VDBC("INVALID_METADATA", "Hàng metadata sai cấu trúc", "HY000");
+        };
+        nếu (độ dài(hàng[i]) != độ dài(cột mong đợi)) {
+            ném Ngoại Lệ VDBC("INVALID_METADATA", "Hàng metadata sai cấu trúc", "HY000");
+        };
+    };
+    trả về hàng;
+};
+
+// Validate SQL flags as 0/1 and expose the V++ đúng/sai values.
+hàm vdbc metadata cờ(giá trị) {
+    nếu (loại của(giá trị) == "luận lý") { trả về giá trị; };
+    nếu (loại của(giá trị) == "số nguyên") {
+        nếu (giá trị == 0) { trả về sai; };
+        nếu (giá trị == 1) { trả về đúng; };
+    };
+    ném Ngoại Lệ VDBC("INVALID_METADATA", "Cờ ràng buộc phải là giá trị luận lý hoặc 0/1", "HY000");
+};
+
+lớp công khai Siêu Dữ Liệu VDBC {
+    hàm công khai khởi tạo(kết nối) { mình.kết nối = kết nối; };
+
+    // Names are normalized to the uppercase spelling stored by VDB.
+    hàm công khai danh sách database() {
+        hàng = vdbc metadata hàng(mình.kết nối.truy vấn("SHOW DATABASES;"), ["DATABASE"]);
+        danh sách = [];
+        lặp(i = 0; i < độ dài(hàng); i++) {
+            nếu (loại của(hàng[i][0]) != "chuỗi") {
+                ném Ngoại Lệ VDBC("INVALID_METADATA", "Tên database không hợp lệ", "HY000");
+            };
+            thêm(danh sách, hàng[i][0]);
+        };
+        trả về danh sách;
+    };
+
+    hàm công khai danh sách bảng() {
+        hàng = vdbc metadata hàng(mình.kết nối.truy vấn("SHOW TABLES;"), ["TABLE"]);
+        danh sách = [];
+        lặp(i = 0; i < độ dài(hàng); i++) {
+            nếu (loại của(hàng[i][0]) != "chuỗi") {
+                ném Ngoại Lệ VDBC("INVALID_METADATA", "Tên bảng không hợp lệ", "HY000");
+            };
+            thêm(danh sách, hàng[i][0]);
+        };
+        trả về danh sách;
+    };
+
+    // Each item has name, type, size, not_null, unique and primary_key.
+    hàm công khai danh sách cột(tên bảng) {
+        tên = vdbc kiểm tên bảng(tên bảng);
+        hàng = vdbc metadata hàng(mình.kết nối.truy vấn("DESCRIBE " + tên + ";"),
+            ["NAME", "TYPE", "LIMIT", "NOT_NULL", "UNIQUE", "PRIMARY_KEY"]);
+        danh sách = [];
+        lặp(i = 0; i < độ dài(hàng); i++) {
+            c = hàng[i];
+            nếu (loại của(c[0]) != "chuỗi" || loại của(c[1]) != "chuỗi" ||
+                loại của(c[2]) != "số nguyên") {
+                ném Ngoại Lệ VDBC("INVALID_METADATA", "Kiểu dữ liệu metadata cột không hợp lệ", "HY000");
+            };
+            nếu (c[2] < 0) {
+                ném Ngoại Lệ VDBC("INVALID_METADATA", "Kiểu dữ liệu metadata cột không hợp lệ", "HY000");
+            };
+            thêm(danh sách, {"name": c[0], "type": c[1], "size": c[2],
+                "not_null": vdbc metadata cờ(c[3]), "unique": vdbc metadata cờ(c[4]),
+                "primary_key": vdbc metadata cờ(c[5])});
+        };
+        trả về danh sách;
+    };
+};

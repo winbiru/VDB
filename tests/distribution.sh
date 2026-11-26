@@ -31,6 +31,8 @@ if "$pkg/install.sh" --yes; then exit 1; fi
 rm "$VDB_BIN_DIR/vdb"
 "$pkg/install.sh" --yes
 [ "$("$VDB_BIN_DIR/vdb" --version)" = "VDB $version" ]
+[ -x "$VDB_INSTALL_ROOT/current/$(dirname "$cli")/build/vdb-server" ]
+[ -f "$VDB_INSTALL_ROOT/current/$(dirname "$cli")/server/transaction.sh" ]
 [ "$(readlink "$VDB_INSTALL_ROOT/current")" = "versions/$version" ]
 "$VDB_BIN_DIR/vdb" -e 'CREATE TABLE demo (id INT); INSERT INTO demo VALUES (42);'
 case "$platform" in

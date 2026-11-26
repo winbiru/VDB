@@ -1,0 +1,25 @@
+// External V++ application using the native VDBC driver.
+// VDB_SERVER_TOKEN='<token>' VDBC_URL='vdbc:vdb://127.0.0.1:8686/DEFAULT' ./build/vdbc-application
+nhập ..driver.vdbc.Kết Nối VDBC;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.chuyển kiểu.thành số nguyên;
+
+hàm chính() {
+    url = đọc biến môi trường("VDBC_URL", "vdbc:vdb://127.0.0.1:8686/DEFAULT");
+    token = đọc biến môi trường("VDB_SERVER_TOKEN", "");
+    thời gian chờ = thành số nguyên(đọc biến môi trường("VDBC_TIMEOUT_MS", "30000"));
+    kết nối = rỗng;
+    thử {
+        kết nối = Kết Nối VDBC(url, token, thời gian chờ);
+        kết nối.ping();
+        metadata = kết nối.siêu dữ liệu();
+        in json tạo({"database": metadata.danh sách database(), "tables": metadata.danh sách bảng()});
+        kết nối.đóng();
+    } bắt lỗi(e) {
+        nếu (kết nối != rỗng) { kết nối.đóng(); };
+        nếu (loại của(e) == "đối tượng") { ném e.thông điệp(); };
+        ném e;
+    };
+};

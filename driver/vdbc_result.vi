@@ -1,0 +1,126 @@
+// Materialized VDBC result sets. One SQL batch can contain multiple results.
+nhập vdbc_exception.Ngoại Lệ VDBC;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.văn bản.chuỗi.chuỗi hoa;
+nhập gói.bộ sưu tập.từ điển.lấy từ điển;
+
+lớp công khai Tập Kết Quả VDBC {
+    hàm công khai khởi tạo(kết quả) {
+        nếu (loại của(kết quả) != "danh sách") {
+            ném Ngoại Lệ VDBC("INVALID_RESULT", "Danh sách kết quả không hợp lệ");
+        };
+        mình.kết quả = kết quả;
+        mình.vị trí kết quả = 0;
+        mình.vị trí hàng = -1;
+        mình.đã đóng = sai;
+    };
+
+    hàm riêng tư cần mở() {
+        nếu (mình.đã đóng) { ném Ngoại Lệ VDBC("CLOSED_RESULT", "Tập kết quả đã đóng", "HY010"); };
+    };
+
+    hàm riêng tư hiện tại() {
+        mình.cần mở();
+        nếu (mình.vị trí kết quả >= độ dài(mình.kết quả)) {
+            ném Ngoại Lệ VDBC("NO_RESULT", "Không có kết quả hiện tại", "24000");
+        };
+        bản ghi = mình.kết quả[mình.vị trí kết quả];
+        nếu (loại của(bản ghi) != "từ điển") {
+            ném Ngoại Lệ VDBC("INVALID_RESULT", "Bản ghi kết quả không hợp lệ");
+        };
+        trả về bản ghi;
+    };
+
+    hàm riêng tư cột hiện tại() {
+        cột = lấy từ điển(mình.hiện tại(), "columns", []);
+        nếu (loại của(cột) != "danh sách") {
+            ném Ngoại Lệ VDBC("INVALID_RESULT", "Metadata cột không hợp lệ");
+        };
+        trả về cột;
+    };
+
+    hàm riêng tư hàng hiện tại() {
+        bản ghi = mình.hiện tại();
+        hàng = lấy từ điển(bản ghi, "rows", []);
+        nếu (loại của(hàng) != "danh sách") {
+            ném Ngoại Lệ VDBC("INVALID_RESULT", "Danh sách hàng không hợp lệ");
+        };
+        trả về hàng;
+    };
+
+    hàm riêng tư vị trí cột(cột) {
+        danh sách cột = mình.cột hiện tại();
+        nếu (loại của(cột) == "số nguyên") {
+            nếu (cột < 1 || cột > độ dài(danh sách cột)) {
+                ném Ngoại Lệ VDBC("INVALID_COLUMN", "Vị trí cột ngoài phạm vi", "07009");
+            };
+            trả về cột - 1;
+        };
+        nếu (loại của(cột) != "chuỗi") {
+            ném Ngoại Lệ VDBC("INVALID_COLUMN", "Cột phải là tên hoặc vị trí nguyên", "07009");
+        };
+        tên = chuỗi hoa(cột);
+        lặp(i = 0; i < độ dài(danh sách cột); i++) {
+            nếu (loại của(danh sách cột[i]) == "chuỗi") {
+                nếu (chuỗi hoa(danh sách cột[i]) == tên) { trả về i; };
+            };
+        };
+        ném Ngoại Lệ VDBC("COLUMN_NOT_FOUND", "Không tìm thấy cột: " + cột, "42S22");
+    };
+
+    hàm công khai số kết quả() {
+        mình.cần mở();
+        trả về độ dài(mình.kết quả);
+    };
+
+    hàm công khai tiếp kết quả() {
+        mình.cần mở();
+        nếu (mình.vị trí kết quả + 1 >= độ dài(mình.kết quả)) { trả về sai; };
+        mình.vị trí kết quả = mình.vị trí kết quả + 1;
+        mình.vị trí hàng = -1;
+        trả về đúng;
+    };
+
+    hàm công khai số cột() { trả về độ dài(mình.cột hiện tại()); };
+
+    hàm công khai tên cột(vị trí) {
+        i = mình.vị trí cột(vị trí);
+        trả về mình.cột hiện tại()[i];
+    };
+
+    hàm công khai số hàng() { trả về độ dài(mình.hàng hiện tại()); };
+
+    hàm công khai số hàng ảnh hưởng() {
+        trả về lấy từ điển(mình.hiện tại(), "affected_rows", 0);
+    };
+
+    hàm công khai tiếp() {
+        hàng = mình.hàng hiện tại();
+        nếu (mình.vị trí hàng + 1 >= độ dài(hàng)) {
+            mình.vị trí hàng = độ dài(hàng);
+            trả về sai;
+        };
+        mình.vị trí hàng = mình.vị trí hàng + 1;
+        trả về đúng;
+    };
+
+    hàm công khai lấy(cột) {
+        hàng = mình.hàng hiện tại();
+        nếu (mình.vị trí hàng < 0 || mình.vị trí hàng >= độ dài(hàng)) {
+            ném Ngoại Lệ VDBC("INVALID_CURSOR", "Cần gọi tiếp() trước khi đọc cột", "24000");
+        };
+        i = mình.vị trí cột(cột);
+        giá trị = hàng[mình.vị trí hàng];
+        nếu (loại của(giá trị) != "danh sách" || i >= độ dài(giá trị)) {
+            ném Ngoại Lệ VDBC("INVALID_RESULT", "Dữ liệu hàng không tương ứng metadata");
+        };
+        trả về giá trị[i];
+    };
+
+    hàm công khai là null(cột) { trả về mình.lấy(cột) == rỗng; };
+
+    hàm công khai đóng() {
+        mình.đã đóng = đúng;
+        mình.kết quả = [];
+    };
+};

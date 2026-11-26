@@ -5,9 +5,9 @@ nhập algorithm.row.*;
 nhập gói.văn bản.chuỗi.độ dài;
 
 hàm công khai nối băm(kếHoạch, hàng, hàngPhải) {
-    a = kếHoạch[KEY_LEFT_INDEX()]; b = kếHoạch[KEY_RIGHT_INDEX()];
+    a = kếHoạch[KEY_LEFT_INDEX]; b = kếHoạch[KEY_RIGHT_INDEX];
     ds = []; trống = [];
-    lặp(i = 0; i < kếHoạch[KEY_RIGHT_WIDTH()]; i++) { thêm(trống, rỗng); };
+    lặp(i = 0; i < kếHoạch[KEY_RIGHT_WIDTH]; i++) { thêm(trống, rỗng); };
     chỉMục = bảng băm(độ dài(hàngPhải));
     lặp(j = 0; j < độ dài(hàngPhải); j++) {
         v = hàngPhải[j][b];
@@ -20,10 +20,10 @@ hàm công khai nối băm(kếHoạch, hàng, hàngPhải) {
             ứngViên = ứng viên băm(chỉMục, [v]);
             lặp(j = 0; j < độ dài(ứngViên); j++) {
                 dòng = hàngPhải[ứngViên[j]];
-                nếu (so sánh(v, TEXT_EQUAL(), dòng[b])) { thêm(ds, ghép(hàng[i], dòng)); có = đúng; };
+                nếu (so sánh(v, TEXT_EQUAL, dòng[b])) { thêm(ds, ghép(hàng[i], dòng)); có = đúng; };
             };
         };
-        nếu (!có && kếHoạch[KEY_KIND()] == SQL_LEFT()) { thêm(ds, ghép(hàng[i], trống)); };
+        nếu (!có && kếHoạch[KEY_KIND] == SQL_LEFT) { thêm(ds, ghép(hàng[i], trống)); };
     };
     trả về ds;
 };

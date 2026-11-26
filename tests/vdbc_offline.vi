@@ -1,0 +1,205 @@
+// Exercise VDBC parsing and parameter scanning without opening a socket.
+nhập ..driver.vdbc.vdbc phân tích URL;
+nhập ..driver.vdbc.vdbc đếm tham số;
+nhập ..driver.vdbc_exception.Ngoại Lệ VDBC;
+nhập ..driver.vdbc_exception.vdbc chuyển ngoại lệ;
+nhập ..driver.vdbc_result.Tập Kết Quả VDBC;
+nhập ..driver.vdbc_metadata.Siêu Dữ Liệu VDBC;
+
+// Supply SQL-shaped results without opening a TCP connection.
+lớp Kết Nối Metadata Giả {
+    hàm công khai khởi tạo() {
+        mình.sai cấu trúc = sai;
+        mình.cờ lỗi = sai;
+    };
+    hàm công khai truy vấn(sql) {
+        nếu (mình.sai cấu trúc) { trả về [{"columns": ["WRONG"], "rows": [["A"]]}]; };
+        nếu (sql == "SHOW DATABASES;") {
+            trả về [{"columns": ["DATABASE"], "rows": [["DEFAULT"], ["DEMO"]]}];
+        };
+        nếu (sql == "SHOW TABLES;") {
+            trả về [{"columns": ["TABLE"], "rows": [["NAMES"], ["FLAGS"]]}];
+        };
+        nếu (sql == "DESCRIBE NAMES;") {
+            nếu (mình.cờ lỗi) {
+                trả về [{"columns": ["NAME", "TYPE", "LIMIT", "NOT_NULL", "UNIQUE", "PRIMARY_KEY"],
+                    "rows": [["ID", "INT", 0, 2, 1, 1]]}];
+            };
+            trả về [{"columns": ["NAME", "TYPE", "LIMIT", "NOT_NULL", "UNIQUE", "PRIMARY_KEY"],
+                "rows": [["ID", "INT", 0, 1, 1, 1],
+                         ["LABEL", "VARCHAR", 64, sai, sai, sai]]}];
+        };
+        ném "Unexpected metadata SQL: " + sql;
+    };
+};
+
+hàm từ chối URL(url) {
+    bị từ chối = sai;
+    thử { vdbc phân tích URL(url); } bắt lỗi(e) {
+        nếu (e.code != "INVALID_URL" || e.sqlstate != "22023") { ném e; };
+        bị từ chối = đúng;
+    };
+    nếu (!bị từ chối) { ném "VDBC accepted invalid URL: " + url; };
+};
+
+hàm chính() {
+    giả = Kết Nối Metadata Giả();
+    metadata = Siêu Dữ Liệu VDBC(giả);
+    database = metadata.danh sách database();
+    bảng = metadata.danh sách bảng();
+    nếu (độ dài(database) != 2 || database[0] != "DEFAULT" || database[1] != "DEMO" ||
+        độ dài(bảng) != 2 || bảng[0] != "NAMES" || bảng[1] != "FLAGS") {
+        ném "VDBC metadata name lists mismatch";
+    };
+    cột = metadata.danh sách cột("names");
+    nếu (độ dài(cột) != 2 || cột[0]["name"] != "ID" ||
+        cột[0]["type"] != "INT" || cột[0]["size"] != 0 ||
+        !cột[0]["primary_key"] || cột[1]["name"] != "LABEL" ||
+        cột[1]["size"] != 64 || cột[1]["not_null"] != sai ||
+        cột[0]["not_null"] != đúng || cột[0]["unique"] != đúng ||
+        cột[1]["primary_key"] != sai) {
+        ném "VDBC column metadata mismatch";
+    };
+    giả.cờ lỗi = đúng;
+    lỗi cờ = sai;
+    thử { metadata.danh sách cột("names"); }
+    bắt lỗi(e) {
+        nếu (e.code != "INVALID_METADATA" || e.sqlstate != "HY000") { ném e; };
+        lỗi cờ = đúng;
+    };
+    nếu (!lỗi cờ) { ném "VDBC invalid column flags were accepted"; };
+    giả.cờ lỗi = sai;
+    tên sai = ["", "2bad", "names; DROP TABLE names", "names -- comment", "a.b", "tên", 123];
+    lặp(i = 0; i < độ dài(tên sai); i++) {
+        đã chặn = sai;
+        thử { metadata.danh sách cột(tên sai[i]); }
+        bắt lỗi(e) {
+            nếu (e.code != "INVALID_IDENTIFIER" || e.sqlstate != "42000") { ném e.thông điệp(); };
+            đã chặn = đúng;
+        };
+        nếu (!đã chặn) { ném "VDBC metadata accepted invalid table identifier"; };
+    };
+    giả.sai cấu trúc = đúng;
+    lỗi metadata = sai;
+    thử { metadata.danh sách bảng(); }
+    bắt lỗi(e) {
+        nếu (e.code != "INVALID_METADATA" || e.sqlstate != "HY000") { ném e.thông điệp(); };
+        lỗi metadata = đúng;
+    };
+    nếu (!lỗi metadata) { ném "VDBC malformed metadata response was accepted"; };
+
+    kiểm lỗi = vdbc chuyển ngoại lệ("VDB QUERY_ERROR [42000]: sai cú pháp");
+    nếu (kiểm lỗi.code != "QUERY_ERROR" || kiểm lỗi.sqlstate != "42000" ||
+        kiểm lỗi.message != "sai cú pháp") { ném "VDBC exception conversion failed"; };
+    nếu (kiểm lỗi.dữ liệu()["code"] != "QUERY_ERROR") { ném "VDBC exception data failed"; };
+    nếu (kiểm lỗi.thông điệp() != "VDBC QUERY_ERROR [42000]: sai cú pháp") {
+        ném "VDBC exception rendering failed";
+    };
+    tls lỗi = vdbc chuyển ngoại lệ("VDB TLS_ERROR [08001]: Chứng chỉ TLS không hợp lệ");
+    nếu (tls lỗi.code != "TLS_ERROR" || tls lỗi.sqlstate != "08001" ||
+        tls lỗi.message != "Chứng chỉ TLS không hợp lệ") {
+        ném "VDBC native TLS error conversion failed";
+    };
+    dự phòng = vdbc chuyển ngoại lệ("socket failed", "CONNECTION_ERROR");
+    nếu (dự phòng.code != "CONNECTION_ERROR" || dự phòng.sqlstate != "HY000") {
+        ném "VDBC fallback exception failed";
+    };
+    thử { ném Ngoại Lệ VDBC("EXAMPLE", "bad", "22023"); }
+    bắt lỗi(e) {
+        nếu (e.code != "EXAMPLE" || e.sqlstate != "22023") {
+            ném "VDBC thrown exception lost fields";
+        };
+    };
+
+    tập = Tập Kết Quả VDBC([
+        {"columns": ["ID", "LABEL", "OPTIONAL"], "rows": [[1, "Trà", rỗng], [2, "Cà phê", "Có"]]},
+        {"affected_rows": 3},
+        {"columns": ["VALUE"], "rows": []}
+    ]);
+    nếu (tập.số kết quả() != 3 || tập.số cột() != 3 || tập.số hàng() != 2) {
+        ném "VDBC result metadata mismatch";
+    };
+    nếu (tập.tên cột(2) != "LABEL") { ném "VDBC column metadata mismatch"; };
+    thử { tập.lấy(1); ném "VDBC cursor read unexpectedly succeeded"; }
+    bắt lỗi(e) {
+        nếu (e.code != "INVALID_CURSOR") { ném e; };
+    };
+    nếu (!tập.tiếp() || tập.lấy(1) != 1 || tập.lấy("label") != "Trà" ||
+        !tập.là null("optional")) { ném "VDBC first row failed"; };
+    nếu (!tập.tiếp() || tập.lấy("LABEL") != "Cà phê" || tập.là null(3)) {
+        ném "VDBC second row failed";
+    };
+    nếu (tập.tiếp()) { ném "VDBC read past final row"; };
+    thử { tập.lấy(2); ném "VDBC final cursor read unexpectedly succeeded"; }
+    bắt lỗi(e) { nếu (e.code != "INVALID_CURSOR") { ném e; }; };
+    thử { tập.tên cột(4); ném "VDBC invalid column unexpectedly succeeded"; }
+    bắt lỗi(e) { nếu (e.code != "INVALID_COLUMN") { ném e; }; };
+    thử { tập.tên cột("NOT_FOUND"); ném "VDBC missing column unexpectedly succeeded"; }
+    bắt lỗi(e) { nếu (e.code != "COLUMN_NOT_FOUND") { ném e; }; };
+    nếu (!tập.tiếp kết quả() || tập.số hàng ảnh hưởng() != 3 ||
+        tập.số hàng() != 0 || tập.tiếp()) { ném "VDBC affected rows result failed"; };
+    nếu (!tập.tiếp kết quả() || tập.số cột() != 1 || tập.số hàng() != 0 ||
+        tập.tiếp kết quả()) { ném "VDBC empty select result failed"; };
+    tập.đóng();
+    tập.đóng();
+    thử { tập.tiếp(); ném "VDBC closed result unexpectedly succeeded"; }
+    bắt lỗi(e) { nếu (e.code != "CLOSED_RESULT") { ném e; }; };
+
+    kết nối = vdbc phân tích URL("vdbc:vdb://127.0.0.1:8686/demo");
+    nếu (kết nối["host"] != "127.0.0.1" || kết nối["port"] != 8686 ||
+        kết nối["database"] != "demo" || kết nối["tls"] != sai) {
+        ném "VDBC URL parse mismatch";
+    };
+
+    tls = vdbc phân tích URL("vdbc:vdb+tls://db.example.test:9443/demo");
+    nếu (tls["host"] != "db.example.test" || tls["port"] != 9443 ||
+        tls["database"] != "demo" || tls["tls"] != đúng) {
+        ném "VDBC TLS URL parse mismatch";
+    };
+    tls mặc định = vdbc phân tích URL("vdbc:vdb+tls://localhost");
+    nếu (tls mặc định["port"] != 8686 || tls mặc định["tls"] != đúng ||
+        tls mặc định["database"] != "DEFAULT") { ném "VDBC TLS defaults mismatch"; };
+
+    mặc định = vdbc phân tích URL("vdbc:vdb://localhost");
+    nếu (mặc định["port"] != 8686 || mặc định["database"] != "DEFAULT") {
+        ném "VDBC URL defaults mismatch";
+    };
+    cổng = vdbc phân tích URL("vdbc:vdb://db.example.test:12345/test_2");
+    nếu (cổng["port"] != 12345) { ném "VDBC explicit port mismatch"; };
+
+    các url tcp = ["VDBC:VDB://LocalHost:8686/Demo", "vdbc://LocalHost:8686/Demo"];
+    lặp(i = 0; i < độ dài(các url tcp); i++) {
+        cấu hình = vdbc phân tích URL(các url tcp[i]);
+        nếu (cấu hình["host"] != "LocalHost" || cấu hình["database"] != "Demo" ||
+            cấu hình["port"] != 8686 || cấu hình["tls"] != sai) {
+            ném "VDBC TCP scheme compatibility failed";
+        };
+    };
+    các url tls = ["VDBC:VDB+TLS://LocalHost:9443/Demo", "vdbc+tls://LocalHost:9443/Demo"];
+    lặp(i = 0; i < độ dài(các url tls); i++) {
+        cấu hình = vdbc phân tích URL(các url tls[i]);
+        nếu (cấu hình["host"] != "LocalHost" || cấu hình["database"] != "Demo" ||
+            cấu hình["port"] != 9443 || cấu hình["tls"] != đúng) {
+            ném "VDBC TLS scheme compatibility failed";
+        };
+    };
+
+    URL sai = ["vdbc:mysql://localhost/db", "vdbc:vdb+ssl://localhost/db",
+               "vdbc://", "vdbc+tls://localhost:0/demo","", "jdbc:vdb://localhost:8686/demo", "vdbc:vdb://", "vdbc:vdb://:8686/demo",
+               "vdbc:vdb+tls://", "vdbc:vdb+tls://:8686/demo", "vdbc:vdb+tls://localhost:0/demo",
+               "vdbc:vdb://localhost:0/demo", "vdbc:vdb://localhost:65536/demo",
+               "vdbc:vdb://localhost:-1/demo", "vdbc:vdb://localhost:1.5/demo",
+               "vdbc:vdb://localhost:86x/demo", "vdbc:vdb://localhost:1/",
+               "vdbc:vdb://localhost/demo/extra", "vdbc:vdb://localhost/2bad",
+               "vdbc:vdb://localhost/demo?x=1", "vdbc:vdb://bad@host/db",
+               "vdbc:vdb://[::1]:8686/demo", "vdbc:vdb://localhost/a;DROP"];
+    lặp(i = 0; i < độ dài(URL sai); i++) { từ chối URL(URL sai[i]); };
+
+    nếu (vdbc đếm tham số("SELECT ?, '?', 'x''?'; -- ?\n SELECT ?;") != 2) {
+        ném "VDBC placeholder scan mismatch";
+    };
+    nếu (vdbc đếm tham số("SELECT '-- ?' -- ?") != 0) {
+        ném "VDBC incorrectly counted quoted/comment placeholders";
+    };
+    in "VDBC V++ offline: PASS";
+};

@@ -4,7 +4,7 @@ nhập gói.văn bản.chuỗi.độ dài;
 
 hàm trước hàng(a, b, sắp) {
     lặp(i = 0; i < độ dài(sắp); i++) {
-        k = sắp[i]; x = a[KEY_SORT()][i]; y = b[KEY_SORT()][i];
+        k = sắp[i]; x = a[KEY_SORT][i]; y = b[KEY_SORT][i];
         nếu (x != y) { trả về đứng trước(x, y, k[1]); };
     };
     trả về sai;

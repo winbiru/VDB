@@ -31,6 +31,22 @@
 .profile-actions{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);padding-top:8px;margin-top:auto}.profile-actions .spacer{flex:1}
 .profile-actions button{font-size:12px;color:var(--blue)}.home-message{min-height:20px;color:var(--muted);margin:14px 0;overflow-wrap:anywhere}
 .profile-form label{display:block;font-weight:600;margin:12px 0 6px}.profile-form input,.profile-form select{width:100%}.path-field{display:flex;gap:6px}.path-field input{min-width:0;flex:1}.path-field button{border:1px solid var(--line)}.form-message{min-height:20px;color:#a65b28;overflow-wrap:anywhere;margin-top:10px}
+
+#profileDialog{width:min(740px,calc(100vw - 28px));max-width:740px;max-height:calc(100dvh - 36px);padding:22px;overflow:auto}
+.connection-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.connection-heading p{margin:0}
+.profile-tabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+.profile-tabs button{border-radius:5px 5px 0 0;padding:8px 10px}.profile-tabs button[aria-selected="true"]{color:var(--blue);font-weight:600;border-bottom:2px solid var(--blue);background:#edf3fb}
+#profileDialog fieldset{border:1px solid var(--line);border-radius:7px;margin:12px 0 0;padding:12px 14px;min-width:0}
+#profileDialog legend{font-size:12px;font-weight:600;color:var(--muted);padding:0 6px}
+.profile-fields{display:grid;grid-template-columns:140px minmax(0,1fr);align-items:center;gap:8px 12px}
+#profileDialog .profile-fields label{margin:0;font-size:12px}#profileDialog .profile-fields input,#profileDialog .profile-fields select{margin:0;padding:7px 9px;min-width:0}
+.profile-host-port{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:8px}
+#profileDialog .profile-choice{display:flex;align-items:center;gap:14px}#profileDialog .profile-choice label{display:flex;align-items:center;gap:6px}#profileDialog .profile-choice input{width:auto;margin:0}
+#profileDialog .connection-note{font-size:11px;margin:9px 0 0;line-height:1.5}
+.profile-footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0;color:var(--muted);font-size:12px}.profile-footer button{border:1px solid var(--line)}
+.connection-actions{border-top:1px solid var(--line);padding-top:12px}.connection-actions .spacer{flex:1}
+@media(max-width:520px){.profile-fields{grid-template-columns:1fr}.profile-fields>span:empty{display:none}}
+
 .dirty-mark{color:#af7b25;font-weight:700}.connection-tab .dot.bad{background:#d99a58}
 
 /* Resizable VDB workbench panels. */
@@ -65,7 +81,7 @@
 .toolbar label{flex:none}
 .layout-toggle[aria-pressed="true"]{background:#dce9fa;color:#205ca8}
 .layout-controls{display:flex;gap:2px;flex:none;margin-left:auto}
-.layout-controls button{padding:5px 7px}
+.layout-controls button{width:32px;padding:5px 7px}
 .info-head{font-weight:600;margin-bottom:5px;color:#41546d}
 .find-row{display:flex;align-items:center;gap:5px;padding:5px 8px;background:#f0f4f9;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .find-row input{min-width:90px;width:140px;padding:5px;border:1px solid var(--line);border-radius:4px}
@@ -83,7 +99,7 @@
 .tree .default-schema{font-weight:700}.tree .selected.default-schema{color:var(--blue)}
 .sidebar-bottom{padding:0;display:flex;flex-direction:column}
 .info-tabs{display:flex;flex:none;border-bottom:1px solid var(--line);background:#e8eef6}
-.info-tabs button{flex:1;border-radius:0;font-size:11px;padding:6px 3px}
+.info-tabs button{flex:1;min-width:0;white-space:normal;border-radius:0;font-size:11px;padding:6px 3px}
 .info-tabs button[aria-selected="true"]{background:#fff;color:var(--blue);font-weight:600;border-bottom:2px solid var(--blue)}
 .info-body{padding:8px 10px;overflow:auto;min-height:0;flex:1;overflow-wrap:anywhere}
 .info-body dl{margin:5px 0}.info-body dt{font-size:10px;color:var(--muted)}.info-body dd{margin:0 0 5px;color:var(--ink)}
@@ -116,103 +132,189 @@
 #dataDialog select,#outputMode,#outputFilter,#outputDate{font-size:11px;max-width:160px}
 #dataPreview,#detailText,#csvText{width:100%;min-height:100px;max-height:32vh;resize:vertical;font:12px/1.5 monospace}
 #dataMessage{white-space:pre-wrap;overflow-wrap:anywhere}
+/* Fixed-position help stays outside scrollable toolbars and inside modal dialogs. */
+.control-tooltip{position:fixed;z-index:1000;max-width:min(310px,calc(100vw - 16px));padding:7px 10px;border-radius:5px;background:#23334a;color:white;box-shadow:0 3px 12px #152a4b33;font-size:12px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;pointer-events:none}
+.side-actions{flex-wrap:wrap}
+.side-actions button{padding:5px 6px}
 </style>
 </head>
 <body>
-<header class="header"><div class="brand"><span class="brandmark" data-icon="db"></span>VDB Studio</div><div class="connection"><span class="dot" id="connectionDot"></span><span id="connectionText">Đang kết nối…</span></div><div class="header-end">VIETNAM DATABASE <span>·</span> 0.1.0</div></header>
+<header class="header"><div class="brand"><span class="brandmark" data-icon="db"></span>VDB Studio</div><div class="connection"><span class="dot" id="connectionDot"></span><span id="connectionText">Đang kết nối…</span></div><div class="header-end">CƠ SỞ DỮ LIỆU VIỆT NAM <span>·</span> 0.1.0</div></header>
 <nav class="connection-nav" aria-label="Kết nối">
-<button id="homeButton" data-icon="home" title="Trang chủ">Home</button>
+<button id="homeButton" data-icon="home" data-tooltip="Trang chủ">Trang chủ</button>
 <div id="connectionTabs" class="connection-tabs" role="tablist" aria-label="Tab kết nối"></div>
-<button id="newConnection" data-icon="plus" title="Tạo kết nối">Kết nối</button>
+<button id="newConnection" data-icon="plus" data-tooltip="Tạo kết nối tới máy chủ VDB hoặc tệp CSDL cục bộ">Kết nối mới</button>
 </nav>
 <section class="home" id="home">
-<div class="home-title"><div><h1>Kết nối cơ sở dữ liệu</h1><p>Chọn catalog VDB cục bộ để bắt đầu làm việc.</p></div><button id="homeNew" class="primary" data-icon="plus">Kết nối mới</button></div>
-<div class="home-tools"><input id="profileSearch" placeholder="Tìm tên hoặc đường dẫn…" aria-label="Tìm kết nối"><label>Sắp xếp <select id="profileSort"><option value="recent">Gần đây</option><option value="name">Tên kết nối</option></select></label></div>
+<div class="home-title"><div><h1>Kết nối cơ sở dữ liệu</h1><p>Kết nối máy chủ VDB qua VDBC hoặc mở tệp CSDL cục bộ.</p></div></div>
+<div class="home-tools"><input id="profileSearch" placeholder="Tìm tên, máy chủ hoặc đường dẫn…" aria-label="Tìm kết nối"><label>Sắp xếp <select id="profileSort"><option value="recent">Gần đây</option><option value="name">Tên kết nối</option></select></label></div>
 <div id="profiles" class="profile-grid"></div><div id="homeMessage" class="home-message" role="status"></div>
 </section>
 <nav id="sqlToolbar" class="toolbar" aria-label="Công cụ SQL" hidden>
-<button id="toolHome" data-icon="home" title="Trang chủ"></button><button id="toolConnect" data-icon="plus" title="Kết nối mới"></button><span class="separator"></span><button id="newTab" data-icon="file" title="Tab SQL mới (⌘N)">Tab mới</button><button id="openFile" data-icon="folder" title="Mở tệp SQL (⌘O)"><span class="optional">Mở</span></button><button id="saveFile" data-icon="save" title="Lưu tệp SQL (⌘S)"><span class="optional">Lưu</span></button><span class="separator"></span>
-<button class="primary" id="run" data-icon="play" title="Chạy toàn bộ SQL">Chạy SQL</button><button id="runSelection" data-icon="bolt" title="Chạy vùng SQL đã chọn">Chạy vùng chọn</button><button id="runCurrent" data-icon="bolt" title="Chạy câu SQL tại con trỏ (Ctrl/⌘ + Shift + Enter)">Câu hiện tại</button><span class="separator"></span><button id="toolDb" data-icon="db" title="Tạo database"></button><button id="toolTable" data-icon="table" title="Tạo bảng trực quan"></button><button id="toolSearch" data-icon="search" title="Tìm schema hoặc bảng"></button><button id="toolStructure" data-icon="table" title="Xem cấu trúc bảng"></button><button id="toolPreferences" title="Tùy chọn bố cục">Tùy chọn</button><button id="toolImport" data-icon="folder" title="Import CSV vào bảng">Import</button><button id="toolExport" data-icon="download" title="Xuất kết quả CSV"></button><button id="refresh" data-icon="refresh" title="Làm mới schema"></button>
-<button id="toolModel" title="Mô hình quan hệ từ metadata VDB">Mô hình</button><button id="toolAdmin" title="Quản trị catalog và sao lưu">Administration</button>
-<label>Database <select id="database" aria-label="Database hiện tại"><option>DEFAULT</option></select></label>
+<button id="openFile" aria-label="Mở tệp SQL" data-icon="folder" data-tooltip="Mở tệp SQL (⌘O)"><span class="optional">Mở</span></button><button id="saveFile" aria-label="Lưu tệp SQL" data-icon="save" data-tooltip="Lưu tệp SQL (⌘S)"><span class="optional">Lưu</span></button><span class="separator"></span>
+<button class="primary" id="run" data-icon="play" data-tooltip="Chạy toàn bộ nội dung SQL (Ctrl/⌘ + Enter khi không chọn văn bản)">Chạy SQL</button><button id="runSelection" data-icon="selection" data-tooltip="Chạy riêng phần SQL đang được chọn (Ctrl/⌘ + Enter)">Chạy vùng chọn</button><button id="runCurrent" data-icon="current" data-tooltip="Chạy câu SQL tại con trỏ (Ctrl/⌘ + Shift + Enter)">Câu hiện tại</button><span class="separator"></span><button id="toolDb" data-icon="db" data-tooltip="Tạo cơ sở dữ liệu" aria-label="Tạo cơ sở dữ liệu"></button><button id="toolTable" data-icon="table" data-tooltip="Tạo bảng trực quan" aria-label="Tạo bảng trực quan"></button><button id="toolSearch" data-icon="search" data-tooltip="Tìm lược đồ hoặc bảng" aria-label="Tìm lược đồ hoặc bảng"></button><button id="toolStructure" data-icon="structure" data-tooltip="Xem cấu trúc bảng" aria-label="Xem cấu trúc bảng"></button><button id="toolPreferences" data-tooltip="Tùy chọn bố cục">Tùy chọn</button><button id="toolImport" data-icon="upload" data-tooltip="Nhập CSV vào bảng">Nhập</button><button id="refresh" data-icon="refresh" data-tooltip="Làm mới lược đồ" aria-label="Làm mới lược đồ"></button>
+<button id="toolModel" data-tooltip="Mô hình quan hệ từ siêu dữ liệu VDB">Mô hình</button><button id="toolAdmin" data-tooltip="Quản trị tệp CSDL và sao lưu">Quản trị</button>
+<label>Cơ sở dữ liệu <select id="database" aria-label="Cơ sở dữ liệu hiện tại"><option>DEFAULT</option></select></label>
 <div class="layout-controls" aria-label="Bố cục">
-<button id="toggleNav" class="layout-toggle" title="Hiện/ẩn Navigator" aria-pressed="true">Nav</button>
-<button id="toggleInfo" class="layout-toggle" title="Hiện/ẩn Information" aria-pressed="true">Info</button>
-<button id="toggleRight" class="layout-toggle" title="Hiện/ẩn SQL Additions" aria-pressed="false">SQL+</button>
-<button id="toggleOutput" class="layout-toggle" title="Hiện/ẩn Output" aria-pressed="true">Output</button>
-<button id="resetLayout" data-icon="refresh" title="Khôi phục bố cục mặc định"></button>
+<button id="toggleNav" data-icon="panelLeft" class="layout-toggle" data-tooltip="Hiện hoặc ẩn cây cơ sở dữ liệu" aria-pressed="true" aria-label="Hiện hoặc ẩn cây cơ sở dữ liệu"></button>
+<button id="toggleInfo" data-icon="panelInfo" class="layout-toggle" data-tooltip="Hiện hoặc ẩn thông tin đối tượng và phiên kết nối" aria-pressed="true" aria-label="Hiện hoặc ẩn thông tin đối tượng và phiên kết nối"></button>
+<button id="toggleRight" data-icon="panelRight" class="layout-toggle" data-tooltip="Hiện hoặc ẩn trợ giúp cú pháp và mẫu SQL" aria-pressed="false" aria-label="Hiện hoặc ẩn trợ giúp cú pháp và mẫu SQL"></button>
+<button id="toggleOutput" data-icon="panelBottom" class="layout-toggle" data-tooltip="Hiện hoặc ẩn nhật ký thực thi và lịch sử" aria-pressed="true" aria-label="Hiện hoặc ẩn nhật ký thực thi và lịch sử"></button>
+
 </div><input id="fileInput" type="file" accept=".sql,.txt,text/plain" hidden>
 </nav>
 <div class="workspace" id="workspace" hidden>
 <aside class="sidebar" id="navigator"><div class="navigator-content" id="navigatorContent">
-<div class="side-title">Schemas <button id="refreshSide" data-icon="refresh" title="Làm mới schemas"></button></div>
-<div class="search"><span data-icon="search"></span><input id="schemaSearch" placeholder="Tìm database, bảng hoặc cột…" aria-label="Tìm database, bảng hoặc cột"></div>
-<div class="side-actions"><button id="createDb" data-icon="plus" title="Tạo database">Database</button><button id="createTable" data-icon="plus" title="Tạo bảng trực quan">Table</button><button id="createView" data-icon="plus" title="Soạn CREATE VIEW">View</button></div>
+<div class="side-title">Lược đồ <button id="refreshSide" data-icon="refresh" data-tooltip="Làm mới lược đồ" aria-label="Làm mới lược đồ"></button></div>
+<div class="search"><span data-icon="search"></span><input id="schemaSearch" placeholder="Tìm cơ sở dữ liệu, bảng hoặc cột…" aria-label="Tìm cơ sở dữ liệu, bảng hoặc cột"></div>
+<div class="side-actions"><button id="createDb" data-icon="plus" data-tooltip="Tạo cơ sở dữ liệu">Cơ sở dữ liệu</button><button id="createTable" data-icon="plus" data-tooltip="Tạo bảng trực quan">Bảng</button><button id="createView" data-icon="plus" data-tooltip="Soạn CREATE VIEW">Khung nhìn</button></div>
 <div class="tree" id="tree"></div></div>
-<div class="splitter" id="infoSplitter" title="Kéo để thay đổi chiều cao Information"></div><div class="sidebar-bottom" id="information"><div class="info-tabs" role="tablist" aria-label="Information"><button id="objectInfoTab" role="tab" aria-selected="true">Object Info</button><button id="sessionInfoTab" role="tab" aria-selected="false">Session</button></div><div id="objectInfo" class="info-body" role="tabpanel"><b id="catalogTitle">VDB local catalog</b><span id="schemaSummary">Đang tải schemas…</span><div id="objectDetails"></div></div><div id="sessionInfo" class="info-body" role="tabpanel" hidden></div></div>
+<div class="splitter" id="infoSplitter" title="Kéo để thay đổi chiều cao Thông tin"></div><div class="sidebar-bottom" id="information"><div class="info-tabs" role="tablist" aria-label="Thông tin"><button id="objectInfoTab" role="tab" aria-selected="true" data-tooltip="Xem cấu trúc đối tượng đang chọn">Thông tin đối tượng</button><button id="sessionInfoTab" role="tab" aria-selected="false" data-tooltip="Xem trạng thái và thông tin phiên kết nối">Phiên</button></div><div id="objectInfo" class="info-body" role="tabpanel"><b id="catalogTitle">Tệp CSDL VDB cục bộ</b><span id="schemaSummary">Đang tải lược đồ…</span><div id="objectDetails"></div></div><div id="sessionInfo" class="info-body" role="tabpanel" hidden></div></div>
 </aside>
-<div class="splitter vertical" id="navSplitter" title="Kéo để đổi chiều rộng Navigator"></div><main class="main" id="mainPanel">
+<div class="splitter vertical" id="navSplitter" title="Kéo để đổi chiều rộng Điều hướng"></div><main class="main" id="mainPanel">
 <div class="tabs" id="tabs" role="tablist"></div>
 <section class="editor-region" id="editorRegion">
-<div class="editor-meta"><strong>SQL Editor</strong><span>Ctrl / ⌘ + Enter để chạy</span></div>
-<div class="editor-tools"><button id="editorRun" data-icon="play" title="Chạy toàn bộ (Cmd/Ctrl+Enter)">Chạy</button><button id="editorCurrent" data-icon="bolt" title="Câu tại con trỏ (Cmd/Ctrl+Shift+Enter)">Câu hiện tại</button><button id="editorFind" data-icon="search" title="Tìm/thay thế (Cmd/Ctrl+F)">Tìm</button><button id="editorUndo" title="Undo (Cmd/Ctrl+Z)">↶</button><button id="editorRedo" title="Redo (Cmd/Ctrl+Shift+Z)">↷</button><button id="formatSql" title="Viết hoa từ khóa, bố trí dòng SQL">Format</button><button id="explainSql" title="Xem kế hoạch SELECT tại con trỏ hoặc vùng chọn">EXPLAIN</button><button id="validateSql" title="Phân tích cú pháp bằng parser VDB">Kiểm tra</button><button id="suggestSql" title="Gợi ý tại con trỏ (Ctrl+Space)">Gợi ý</button><select id="completion" aria-label="Gợi ý SQL" hidden></select><label>Limit <select id="rowLimit" title="Áp dụng cho một câu SELECT * FROM bảng chưa có LIMIT"><option value="0">Không giới hạn</option><option value="100">100</option><option value="500">500</option><option value="1000">1000</option></select></label><span id="validationStatus" role="status"></span></div>
-<div class="find-row" id="findRow" hidden><input id="findText" placeholder="Tìm SQL" aria-label="Tìm SQL"><input id="replaceText" placeholder="Thay thế" aria-label="Thay thế"><button id="findNext">Tìm tiếp</button><button id="replaceOne">Thay thế</button><button id="replaceAll">Thay tất cả</button><span id="findStatus" role="status"></span><button id="closeFind" data-icon="close" title="Đóng tìm kiếm"></button></div>
+<div class="editor-meta"><strong>Trình soạn thảo SQL</strong><span>Ctrl / ⌘ + Enter để chạy</span></div>
+<div class="editor-tools"><button id="editorFind" data-icon="search" data-tooltip="Tìm/thay thế (Cmd/Ctrl+F)">Tìm</button><button id="editorUndo" data-tooltip="Hoàn tác (Cmd/Ctrl+Z)" aria-label="Hoàn tác (Cmd/Ctrl+Z)">↶</button><button id="editorRedo" data-tooltip="Làm lại (Cmd/Ctrl+Shift+Z)" aria-label="Làm lại (Cmd/Ctrl+Shift+Z)">↷</button><button id="formatSql" data-tooltip="Viết hoa từ khóa, bố trí dòng SQL">Định dạng</button><button id="explainSql" data-tooltip="Xem kế hoạch SELECT tại con trỏ hoặc vùng chọn">EXPLAIN</button><button id="validateSql" data-tooltip="Phân tích cú pháp bằng bộ phân tích cú pháp VDB">Kiểm tra</button><button id="suggestSql" data-tooltip="Gợi ý tại con trỏ (Ctrl+Space)">Gợi ý</button><select id="completion" aria-label="Gợi ý SQL" hidden></select><label>Giới hạn <select id="rowLimit" title="Áp dụng cho một câu SELECT * FROM bảng chưa có LIMIT"><option value="0">Không giới hạn</option><option value="100">100</option><option value="500">500</option><option value="1000">1000</option></select></label><span id="validationStatus" role="status"></span></div>
+<div class="find-row" id="findRow" hidden><input id="findText" placeholder="Tìm SQL" aria-label="Tìm SQL"><input id="replaceText" placeholder="Thay thế" aria-label="Thay thế"><button id="findNext" data-tooltip="Tìm kết quả tiếp theo">Tìm tiếp</button><button id="replaceOne" data-tooltip="Thay thế kết quả đang chọn">Thay thế</button><button id="replaceAll" data-tooltip="Thay thế tất cả kết quả tìm thấy">Thay tất cả</button><span id="findStatus" role="status"></span><button id="closeFind" data-icon="close" data-tooltip="Đóng tìm kiếm" aria-label="Đóng tìm kiếm"></button></div>
 <div class="editor-shell"><div class="lines" id="lines" aria-hidden="true">1</div><div class="editor"><pre id="highlight" aria-hidden="true"></pre><textarea id="sql" aria-label="Trình soạn thảo SQL" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div></div>
 <div class="editor-foot"><span id="cursor">Dòng 1, cột 1</span><span>SQL · UTF-8</span></div>
 </section>
 <div class="splitter" id="splitter" title="Kéo để thay đổi chiều cao trình soạn thảo"></div>
 <section class="results">
-<div class="panel-head"><h2>Result Grid</h2><span class="count" id="resultCount"></span><button id="pagePrev" title="Trang trước" hidden>‹</button><button id="pageNext" title="Trang sau (có thể rỗng nếu đã hết hàng)" hidden>›</button><span class="count" id="pageInfo" hidden></span><span class="spacer"></span><input id="resultSearch" placeholder="Lọc kết quả…" aria-label="Lọc kết quả"><button id="exportCsv" data-icon="download" disabled>CSV</button></div>
-<div class="grid-tools"><button id="copyCell" title="Sao chép ô được chọn">Copy ô</button><button id="copyRow" title="Sao chép hàng được chọn">Copy hàng</button><button id="inspectCell">Xem ô</button><button id="editRow">Sửa hàng</button><button id="insertRow">Thêm hàng</button><button id="deleteRow">Xóa hàng</button><span id="gridHint"></span></div>
+<div class="panel-head"><h2>Bảng kết quả</h2><span class="count" id="resultCount"></span><button id="pagePrev" data-tooltip="Trang trước" hidden aria-label="Trang trước">‹</button><button id="pageNext" data-tooltip="Trang sau (có thể rỗng nếu đã hết hàng)" hidden aria-label="Trang sau (có thể rỗng nếu đã hết hàng)">›</button><span class="count" id="pageInfo" hidden></span><span class="spacer"></span><input id="resultSearch" placeholder="Lọc kết quả…" aria-label="Lọc kết quả"><button id="exportCsv" data-icon="download" disabled data-tooltip="Xuất các hàng đang hiển thị thành tệp CSV">CSV</button></div>
+<div class="grid-tools"><button id="copyCell" data-tooltip="Sao chép ô được chọn">Sao chép ô</button><button id="copyRow" data-tooltip="Sao chép hàng được chọn">Sao chép hàng</button><button id="inspectCell" data-tooltip="Xem toàn bộ nội dung ô đang chọn">Xem ô</button><button id="editRow" data-tooltip="Sửa dữ liệu của hàng đang chọn">Sửa hàng</button><button id="insertRow" data-tooltip="Thêm hàng vào bảng hiện tại">Thêm hàng</button><button id="deleteRow" data-tooltip="Xóa hàng đang chọn khỏi bảng">Xóa hàng</button><span id="gridHint"></span></div>
 <div id="resultTabs" class="result-tabs"></div><div class="grid-wrap" id="resultGrid"></div>
 </section>
-<div class="splitter" id="outputSplitter" title="Kéo để đổi chiều cao Output"></div><section class="log" id="outputPanel">
-<div class="panel-head"><h2>Output</h2><select id="outputMode" aria-label="Loại nhật ký"><option value="logs">Action Output</option><option value="history">History</option></select><select id="outputFilter" aria-label="Trạng thái"><option value="">Tất cả</option><option value="ok">OK</option><option value="error">Lỗi</option></select><input id="outputDate" type="date" aria-label="Ngày nhật ký"><button id="exportLog">CSV</button><span class="spacer"></span><button id="clearLog" data-icon="trash" title="Xóa nhật ký">Xóa</button></div>
-<div class="grid-wrap"><table class="grid"><thead><tr><th>#</th><th>Thời gian</th><th>SQL</th><th>Kết quả</th><th>Engine (ms)</th><th>Xuất kết quả (ms)</th><th>Đọc phản hồi (ms)</th><th>HTTP (ms)</th></tr></thead><tbody id="logs"></tbody></table></div>
+<div class="splitter" id="outputSplitter" title="Kéo để đổi chiều cao Nhật ký"></div><section class="log" id="outputPanel">
+<div class="panel-head"><h2>Nhật ký</h2><select id="outputMode" aria-label="Loại nhật ký"><option value="logs">Nhật ký thực thi</option><option value="history">Lịch sử</option></select><select id="outputFilter" aria-label="Trạng thái"><option value="">Tất cả</option><option value="ok">Thành công</option><option value="error">Lỗi</option></select><input id="outputDate" type="date" aria-label="Ngày nhật ký"><button id="exportLog" data-tooltip="Xuất nhật ký hoặc lịch sử đang hiển thị thành tệp CSV">CSV</button><span class="spacer"></span><button id="clearLog" data-icon="trash" data-tooltip="Xóa toàn bộ nhật ký hoặc lịch sử của kết nối hiện tại">Xóa</button></div>
+<div class="grid-wrap"><table class="grid"><thead><tr><th>#</th><th>Thời gian</th><th>SQL</th><th>Kết quả</th><th>Xử lý (ms)</th><th>Xuất kết quả (ms)</th><th>Đọc phản hồi (ms)</th><th>HTTP (ms)</th></tr></thead><tbody id="logs"></tbody></table></div>
 </section>
-</main><div class="splitter vertical" id="rightSplitter" title="Kéo để đổi chiều rộng SQL Additions"></div>
+</main><div class="splitter vertical" id="rightSplitter" title="Kéo để đổi chiều rộng Công cụ SQL"></div>
 <aside class="additions" id="sqlAdditions" hidden>
-<div class="side-title">SQL Additions</div>
-<div class="info-tabs" role="tablist" aria-label="SQL Additions"><button id="contextHelpTab" role="tab" aria-controls="contextHelpPanel" aria-selected="true">Context Help</button><button id="snippetsTab" role="tab" aria-controls="snippetsPanel" aria-selected="false">Snippets</button></div>
-<section class="addition-content" id="contextHelpPanel" role="tabpanel" aria-labelledby="contextHelpTab"><h3 id="contextTitle">SQL Context Help</h3><p id="contextDescription">Đặt con trỏ vào từ khóa SQL để xem hướng dẫn.</p><pre id="contextExample" hidden></pre></section>
+<div class="side-title">Công cụ SQL</div>
+<div class="info-tabs" role="tablist" aria-label="Công cụ SQL"><button id="contextHelpTab" role="tab" aria-controls="contextHelpPanel" aria-selected="true" data-tooltip="Xem trợ giúp cú pháp tại con trỏ SQL">Trợ giúp theo ngữ cảnh</button><button id="snippetsTab" role="tab" aria-controls="snippetsPanel" aria-selected="false" data-tooltip="Xem và quản lý mẫu SQL">Mẫu SQL</button></div>
+<section class="addition-content" id="contextHelpPanel" role="tabpanel" aria-labelledby="contextHelpTab"><h3 id="contextTitle">Trợ giúp SQL theo ngữ cảnh</h3><p id="contextDescription">Đặt con trỏ vào từ khóa SQL để xem hướng dẫn.</p><pre id="contextExample" hidden></pre></section>
 <section class="addition-content" id="snippetsPanel" role="tabpanel" aria-labelledby="snippetsTab" hidden>
-<div class="snippet-fields"><select id="snippetScope" aria-label="Nhóm snippet"><option value="all">Tất cả snippets</option><option value="builtin">Built-in Snippets</option><option value="personal">My Snippets</option></select><input id="snippetSearch" placeholder="Tìm snippet…" aria-label="Tìm snippet"><select id="snippetList" size="7" aria-label="Danh sách snippet"></select></div>
-<div class="snippet-actions"><button id="snippetNew">Thêm</button><button id="snippetEdit">Sửa</button><button id="snippetDelete">Xóa</button></div>
+<div class="snippet-fields"><select id="snippetScope" aria-label="Nhóm mẫu SQL"><option value="all">Tất cả mẫu SQL</option><option value="builtin">Mẫu SQL có sẵn</option><option value="personal">Mẫu SQL cá nhân</option></select><input id="snippetSearch" placeholder="Tìm mẫu SQL…" aria-label="Tìm mẫu SQL"><select id="snippetList" size="7" aria-label="Danh sách mẫu SQL"></select></div>
+<div class="snippet-actions"><button id="snippetNew" data-tooltip="Tạo mẫu SQL cá nhân">Thêm</button><button id="snippetEdit" data-tooltip="Sửa mẫu SQL cá nhân đang chọn">Sửa</button><button id="snippetDelete" data-tooltip="Xóa mẫu SQL cá nhân đang chọn">Xóa</button></div>
 <h3 id="snippetTitle">SQL xem trước</h3><pre id="snippetPreview"></pre>
-<div class="snippet-actions"><button id="snippetInsert">Chèn tại con trỏ</button><button id="snippetNewTab">Mở tab mới</button></div><p id="snippetStatus" role="status">Chọn snippet để chèn vào editor.</p>
+<div class="snippet-actions"><button id="snippetInsert" data-tooltip="Chèn mẫu SQL vào vị trí con trỏ">Chèn tại con trỏ</button><button id="snippetNewTab" data-tooltip="Mở mẫu SQL trong tab mới">Mở tab mới</button></div><p id="snippetStatus" role="status">Chọn mẫu SQL để chèn vào trình soạn thảo.</p>
 </section></aside>
 </div>
-<footer class="statusbar"><span><span class="dot" id="statusDot"></span><span id="status">Sẵn sàng</span></span><span id="activeDb">Database: DEFAULT</span><span class="right">VDB Studio · Native V++ engine</span></footer>
-<dialog id="dbDialog"><form id="dbForm"><h2>Tạo database</h2><p>Nhập tên định danh SQL (chữ ASCII, số và dấu gạch dưới).</p><input id="dbName" required pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="kho_hang" aria-label="Tên database"><div class="dialog-actions"><button type="button" id="cancelDb">Hủy</button><button class="primary" type="submit">Tạo database</button></div></form></dialog>
-<dialog id="profileDialog"><form id="profileForm" class="profile-form"><h2 id="profileHeading">Kết nối mới</h2><p>Chọn tệp catalog trên máy này hoặc tạo catalog mới.</p>
-<label for="profileName">Tên kết nối</label><input id="profileName" required maxlength="100" placeholder="Kho hàng">
-<label for="profileMode">Loại catalog</label><select id="profileMode"><option value="existing">Mở catalog hiện có</option><option value="new">Tạo catalog mới</option></select>
-<label for="profilePath">Đường dẫn catalog</label><div class="path-field"><input id="profilePath" required placeholder="/Users/…/catalog.json"><button type="button" id="pickCatalog" title="Chọn tệp trên máy">Chọn…</button></div>
-<div id="profileMessage" class="form-message" role="status"></div><div class="dialog-actions"><button type="button" id="cancelProfile">Hủy</button><button type="button" id="testProfile">Kiểm tra</button><button type="submit" class="primary" id="saveProfile">Lưu & mở</button></div></form></dialog>
+<footer class="statusbar"><span><span class="dot" id="statusDot"></span><span id="status">Sẵn sàng</span></span><span id="activeDb">Cơ sở dữ liệu: DEFAULT</span><span class="right">VDB Studio · Bộ máy V++ nguyên bản</span></footer>
+<dialog id="dbDialog"><form id="dbForm"><h2>Tạo cơ sở dữ liệu</h2><p>Nhập tên định danh SQL (chữ ASCII, số và dấu gạch dưới).</p><input id="dbName" required pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="kho_hang" aria-label="Tên cơ sở dữ liệu"><div class="dialog-actions"><button type="button" id="cancelDb">Hủy</button><button class="primary" type="submit">Tạo cơ sở dữ liệu</button></div></form></dialog>
+<dialog id="profileDialog"><form id="profileForm" class="profile-form" novalidate>
+<div class="connection-heading"><div><h2 id="profileHeading">Kết nối mới</h2><p>Cấu hình kết nối VDB Studio</p></div><span class="brandmark" data-icon="db"></span></div>
+<div class="profile-tabs" role="tablist" aria-label="Cấu hình kết nối"><button type="button" id="profileMainTab" role="tab" aria-selected="true" data-tooltip="Cấu hình địa chỉ và xác thực kết nối">Chung</button><button type="button" id="profileDriverTab" role="tab" aria-selected="false" data-tooltip="Cấu hình thời gian chờ và chứng chỉ TLS của trình điều khiển VDBC">Thuộc tính trình điều khiển</button><button type="button" id="profileSshTab" role="tab" aria-selected="false" data-tooltip="Thông tin hỗ trợ đường hầm SSH">SSH</button></div>
+<div id="profileMainPanel" role="tabpanel" aria-labelledby="profileMainTab">
+<div class="profile-fields"><label for="profileName">Tên kết nối</label><input id="profileName" required maxlength="100" placeholder="Máy chủ VDB">
+<label for="profileKind">Loại kết nối</label><select id="profileKind"><option value="remote">Máy chủ VDB (VDBC)</option><option value="local">Tệp CSDL cục bộ</option></select></div>
+<fieldset id="profileRemoteFields"><legend>Máy chủ</legend>
+<div class="profile-fields"><label>Kết nối bằng</label><div class="profile-choice"><label><input type="radio" name="connectBy" id="profileByHost" checked> Máy chủ</label><label><input type="radio" name="connectBy" id="profileByUrl"> URL</label></div>
+<label for="profileUrl">VDBC URL</label><input id="profileUrl" placeholder="vdbc:vdb://localhost:8686/DEFAULT" autocomplete="off" spellcheck="false">
+<label for="profileHost">Máy chủ / Cổng</label><div class="profile-host-port"><input id="profileHost" placeholder="localhost" aria-label="Máy chủ" spellcheck="false"><input id="profilePort" type="number" min="1" max="65535" step="1" aria-label="Cổng"></div>
+<label for="profileDatabase">Cơ sở dữ liệu / Lược đồ</label><input id="profileDatabase" placeholder="DEFAULT" spellcheck="false">
+<label for="profileTls">Giao thức</label><select id="profileTls"><option value="tcp">TCP</option><option value="tls">TLS 1.3</option></select>
+</div><p id="profileTransportNote" class="connection-note"></p></fieldset>
+<fieldset id="profileAuthFields"><legend>Xác thực (VDB nguyên bản)</legend><div class="profile-fields">
+<label for="profileUsername">Tên đăng nhập</label><input id="profileUsername" disabled placeholder="VDB chưa hỗ trợ tài khoản riêng">
+<label for="profilePassword">Mật khẩu / Mã xác thực</label><input id="profilePassword" type="password" autocomplete="off" placeholder="Token của VDB Server">
+<span></span><label class="profile-choice"><input type="checkbox" id="profileSavePassword"> Lưu mã xác thực vào tệp cấu hình riêng (không mã hóa)</label></div></fieldset>
+<fieldset id="profileLocalFields" hidden><legend>Tệp CSDL cục bộ</legend><div class="profile-fields">
+<label for="profileMode">Loại tệp CSDL</label><select id="profileMode"><option value="existing">Mở tệp CSDL hiện có</option><option value="new">Tạo tệp CSDL mới</option></select>
+<label for="profilePath">Đường dẫn</label><div class="path-field"><input id="profilePath" placeholder="/Users/…/catalog.json"><button type="button" id="pickCatalog" data-tooltip="Chọn tệp trên máy">Chọn…</button></div></div></fieldset>
+</div>
+<div id="profileDriverPanel" role="tabpanel" aria-labelledby="profileDriverTab" hidden><fieldset><legend>Trình điều khiển VDBC nguyên bản</legend><div class="profile-fields">
+<label for="profileTimeout">Thời gian chờ (ms)</label><input id="profileTimeout" type="number" min="1000" max="300000" step="1">
+<label for="profileCaFile">Chứng chỉ CA (PEM)</label><input id="profileCaFile" placeholder="/path/to/ca.pem" spellcheck="false">
+</div><p class="connection-note">TLS xác minh chứng chỉ và tên máy chủ. Có thể dùng biến môi trường VDB_TLS_CA_FILE nếu để trống CA. TCP không sử dụng chứng chỉ.</p></fieldset></div>
+<div id="profileSshPanel" role="tabpanel" aria-labelledby="profileSshTab" hidden><fieldset><legend>Đường hầm SSH</legend><p>Trình điều khiển VDBC hiện chưa tích hợp Đường hầm SSH. Có thể dùng tunnel đã được thiết lập bên ngoài Studio và nhập địa chỉ cục bộ của tunnel ở tab Chung.</p></fieldset></div>
+<div id="profileMessage" class="form-message" role="status"></div>
+<div class="profile-footer"><span>Trình điều khiển: <strong id="profileDriverName">VDBC nguyên bản</strong></span></div>
+<div class="dialog-actions connection-actions"><button type="button" id="testProfile" data-tooltip="Kiểm tra cấu hình và khả năng kết nối">Kiểm tra kết nối</button><span class="spacer"></span><button type="button" id="cancelProfile">Hủy</button><button type="submit" class="primary" id="saveProfile" data-tooltip="Lưu cấu hình và mở kết nối">Lưu & mở</button></div></form></dialog>
 <dialog id="confirmDialog"><h2 id="confirmTitle">Xác nhận</h2><p id="confirmText"></p><div class="dialog-actions"><button id="cancelConfirm">Hủy</button><button id="acceptConfirm" class="primary">Đồng ý</button></div></dialog>
-<dialog id="structureDialog"><h2>Xem cấu trúc bảng</h2><form id="structureForm" class="profile-form"><label>Database</label><select id="structureDb"></select><label>Table</label><select id="structureTable"></select><div class="dialog-actions"><button type="button" id="cancelStructure">Hủy</button><button class="primary" type="submit">Table Inspector</button></div></form></dialog><dialog id="preferencesDialog"><h2>Tùy chọn bố cục</h2><p>Bố cục hiện tại được lưu tự động. Khôi phục kích thước và trạng thái panel mặc định.</p><div class="dialog-actions"><button id="preferencesReset">Khôi phục</button><button id="closePreferences">Đóng</button></div></dialog><dialog id="helpDialog"><h2>VDB Studio 0.1.0</h2><p id="helpContent"></p><div class="dialog-actions"><button id="closeHelp">Đóng</button></div></dialog>
+<dialog id="structureDialog"><h2>Xem cấu trúc bảng</h2><form id="structureForm" class="profile-form"><label>Cơ sở dữ liệu</label><select id="structureDb"></select><label>Bảng</label><select id="structureTable"></select><div class="dialog-actions"><button type="button" id="cancelStructure">Hủy</button><button class="primary" type="submit">Cấu trúc bảng</button></div></form></dialog><dialog id="preferencesDialog"><h2>Tùy chọn bố cục</h2><p>Bố cục hiện tại được lưu tự động. Khôi phục kích thước và trạng thái khung mặc định.</p><div class="dialog-actions"><button id="preferencesReset">Khôi phục</button><button id="closePreferences">Đóng</button></div></dialog><dialog id="helpDialog"><h2>VDB Studio 0.1.0</h2><p id="helpContent"></p><div class="dialog-actions"><button id="closeHelp">Đóng</button></div></dialog>
 <div class="context-menu" id="schemaMenu" role="menu" hidden></div>
-<dialog id="modelDialog" style="width:min(1000px,92vw);max-width:92vw"><h2>Mô hình dữ liệu</h2><p id="modelCatalog"></p><label>Database <select id="modelDb"></select></label><p id="modelSummary" role="status"></p><div id="modelCanvas" style="overflow:auto;max-height:48vh;border:1px solid var(--line);background:#f8fafc"></div><h3>Quan hệ khóa ngoại</h3><div id="modelRelations" style="overflow:auto;max-height:20vh"></div><div class="dialog-actions"><button id="closeModel">Đóng</button></div></dialog>
-<dialog id="adminDialog"><h2>Administration</h2><p id="adminCatalog"></p><p id="adminStatus" role="status"></p><h3>Sao lưu và phục hồi</h3><form id="adminForm" class="profile-form"><label>Thao tác <select id="adminMode"><option value="backup">Sao lưu catalog</option><option value="restore">Phục hồi thành catalog mới</option></select></label><label for="adminBackup">Đường dẫn bản sao lưu</label><input id="adminBackup" required autocomplete="off"><button type="button" id="adminPickBackup">Chọn tệp…</button><div id="adminDestinationRow" hidden><label for="adminDestination">Đường dẫn catalog mới</label><input id="adminDestination" autocomplete="off"><button type="button" id="adminPickDestination">Chọn đích…</button></div><p id="adminMessage" role="status"></p><div class="dialog-actions"><button type="button" id="adminClose">Đóng</button><button type="submit" class="primary" id="adminApply">Sao lưu</button></div></form></dialog>
-<dialog id="schemaChangeDialog"><h2>Thay đổi cấu trúc</h2><p id="schemaChangeTarget"></p><form id="schemaChangeForm"><label>Thao tác <select id="schemaChangeOp"><option value="add">Thêm cột</option><option value="renameColumn">Đổi tên cột</option><option value="dropColumn">Xóa cột</option><option value="renameTable">Đổi tên bảng</option><option value="createIndex">Tạo index</option><option value="createUniqueIndex">Tạo unique index</option><option value="dropIndex">Xóa index</option><option value="createForeignKey">Tạo khóa ngoại</option><option value="dropForeignKey">Xóa khóa ngoại</option></select></label><label id="schemaChangeOldRow">Đối tượng <select id="schemaChangeOld"></select></label><label id="schemaChangeNameRow">Tên mới <input id="schemaChangeName" autocomplete="off"></label><label id="schemaChangeTypeRow">Kiểu <select id="schemaChangeType"><option>INT</option><option>INTEGER</option><option>REAL</option><option>TEXT</option><option>VARCHAR</option><option>BOOLEAN</option></select> <input id="schemaChangeLimit" type="number" min="1" value="100" aria-label="Độ dài VARCHAR"></label><label id="schemaChangeColumnsRow">Các cột (phân cách dấu phẩy, theo thứ tự) <input id="schemaChangeColumns" placeholder="ID, NAME"></label><label id="schemaChangeReferenceRow" hidden>Bảng tham chiếu <select id="schemaChangeReference"></select></label><label id="schemaChangeReferenceColumnsRow" hidden>Các cột được tham chiếu <input id="schemaChangeReferenceColumns" placeholder="ID"></label><p id="schemaChangeMessage" role="status"></p><pre id="schemaChangePreview"></pre><div class="dialog-actions"><button type="button" id="schemaChangeCancel">Hủy</button><button type="submit" id="schemaChangeDraft">Mở bản nháp SQL</button></div></form></dialog>
-<dialog id="inspectorDialog"><h2 id="inspectorTitle">Table Inspector</h2><p id="inspectorSummary"></p><div id="inspectorColumns"></div><h3>Indexes</h3><div id="inspectorIndexes"></div><h3>Foreign Keys</h3><div id="inspectorForeignKeys"></div><h3>Thống kê bảng</h3><button id="inspectorStats">Tải thống kê</button><div id="inspectorStatsResult" role="status"></div><div class="dialog-actions"><button id="inspectorChange">Thay đổi cấu trúc…</button><button id="inspectorDescribe">DESCRIBE</button><button id="closeInspector">Đóng</button></div></dialog>
-<dialog id="tableDialog"><form id="tableForm"><h2>Tạo bảng</h2><div class="designer-fields"><label>Database<select id="tableDb"></select></label><label>Tên bảng<input id="tableName" placeholder="san_pham" required></label></div><div class="designer-scroll"><table class="designer-grid"><thead><tr><th>Tên cột</th><th>Kiểu</th><th>Độ dài</th><th>PK</th><th>NOT NULL</th><th>UNIQUE</th><th></th></tr></thead><tbody id="designerColumns"></tbody></table></div><button type="button" id="addColumn" data-icon="plus">Thêm cột</button><p>SQL xem trước</p><textarea class="designer-preview" id="tablePreview" readonly aria-label="SQL xem trước"></textarea><div class="form-message" id="tableMessage" role="status"></div><div class="dialog-actions"><button type="button" id="cancelTable">Hủy</button><button type="button" id="draftTable">Mở trong Editor</button><button type="submit" class="primary" id="applyTable">Tạo bảng</button></div></form></dialog>
+<dialog id="modelDialog" style="width:min(1000px,92vw);max-width:92vw"><h2>Mô hình dữ liệu</h2><p id="modelCatalog"></p><label>Cơ sở dữ liệu <select id="modelDb"></select></label><p id="modelSummary" role="status"></p><div id="modelCanvas" style="overflow:auto;max-height:48vh;border:1px solid var(--line);background:#f8fafc"></div><h3>Quan hệ khóa ngoại</h3><div id="modelRelations" style="overflow:auto;max-height:20vh"></div><div class="dialog-actions"><button id="closeModel">Đóng</button></div></dialog>
+<dialog id="adminDialog"><h2>Quản trị</h2><p id="adminCatalog"></p><p id="adminStatus" role="status"></p><h3>Sao lưu và phục hồi</h3><form id="adminForm" class="profile-form"><label>Thao tác <select id="adminMode"><option value="backup">Sao lưu tệp CSDL</option><option value="restore">Phục hồi thành tệp CSDL mới</option></select></label><label for="adminBackup">Đường dẫn bản sao lưu</label><input id="adminBackup" required autocomplete="off"><button type="button" id="adminPickBackup">Chọn tệp…</button><div id="adminDestinationRow" hidden><label for="adminDestination">Đường dẫn tệp CSDL mới</label><input id="adminDestination" autocomplete="off"><button type="button" id="adminPickDestination">Chọn đích…</button></div><p id="adminMessage" role="status"></p><div class="dialog-actions"><button type="button" id="adminClose">Đóng</button><button type="submit" class="primary" id="adminApply">Sao lưu</button></div></form></dialog>
+<dialog id="schemaChangeDialog"><h2>Thay đổi cấu trúc</h2><p id="schemaChangeTarget"></p><form id="schemaChangeForm"><label>Thao tác <select id="schemaChangeOp"><option value="add">Thêm cột</option><option value="renameColumn">Đổi tên cột</option><option value="dropColumn">Xóa cột</option><option value="renameTable">Đổi tên bảng</option><option value="createIndex">Tạo chỉ mục</option><option value="createUniqueIndex">Tạo chỉ mục duy nhất</option><option value="dropIndex">Xóa chỉ mục</option><option value="createForeignKey">Tạo khóa ngoại</option><option value="dropForeignKey">Xóa khóa ngoại</option></select></label><label id="schemaChangeOldRow">Đối tượng <select id="schemaChangeOld"></select></label><label id="schemaChangeNameRow">Tên mới <input id="schemaChangeName" autocomplete="off"></label><label id="schemaChangeTypeRow">Kiểu <select id="schemaChangeType"><option>INT</option><option>INTEGER</option><option>REAL</option><option>TEXT</option><option>VARCHAR</option><option>BOOLEAN</option></select> <input id="schemaChangeLimit" type="number" min="1" value="100" aria-label="Độ dài VARCHAR"></label><label id="schemaChangeColumnsRow">Các cột (phân cách dấu phẩy, theo thứ tự) <input id="schemaChangeColumns" placeholder="ID, NAME"></label><label id="schemaChangeReferenceRow" hidden>Bảng tham chiếu <select id="schemaChangeReference"></select></label><label id="schemaChangeReferenceColumnsRow" hidden>Các cột được tham chiếu <input id="schemaChangeReferenceColumns" placeholder="ID"></label><p id="schemaChangeMessage" role="status"></p><pre id="schemaChangePreview"></pre><div class="dialog-actions"><button type="button" id="schemaChangeCancel">Hủy</button><button type="submit" id="schemaChangeDraft">Mở bản nháp SQL</button></div></form></dialog>
+<dialog id="inspectorDialog"><h2 id="inspectorTitle">Cấu trúc bảng</h2><p id="inspectorSummary"></p><div id="inspectorColumns"></div><h3>Chỉ mục</h3><div id="inspectorIndexes"></div><h3>Khóa ngoại</h3><div id="inspectorForeignKeys"></div><h3>Thống kê bảng</h3><button id="inspectorStats">Tải thống kê</button><div id="inspectorStatsResult" role="status"></div><div class="dialog-actions"><button id="inspectorChange">Thay đổi cấu trúc…</button><button id="inspectorDescribe">DESCRIBE</button><button id="closeInspector">Đóng</button></div></dialog>
+<dialog id="tableDialog"><form id="tableForm"><h2>Tạo bảng</h2><div class="designer-fields"><label>Cơ sở dữ liệu<select id="tableDb"></select></label><label>Tên bảng<input id="tableName" placeholder="san_pham" required></label></div><div class="designer-scroll"><table class="designer-grid"><thead><tr><th>Tên cột</th><th>Kiểu</th><th>Độ dài</th><th>PK</th><th>NOT NULL</th><th>UNIQUE</th><th></th></tr></thead><tbody id="designerColumns"></tbody></table></div><button type="button" id="addColumn" data-icon="plus" data-tooltip="Thêm một cột vào thiết kế bảng">Thêm cột</button><p>SQL xem trước</p><textarea class="designer-preview" id="tablePreview" readonly aria-label="SQL xem trước"></textarea><div class="form-message" id="tableMessage" role="status"></div><div class="dialog-actions"><button type="button" id="cancelTable">Hủy</button><button type="button" id="draftTable">Mở trong trình soạn thảo</button><button type="submit" class="primary" id="applyTable">Tạo bảng</button></div></form></dialog>
 <dialog id="dropDialog"><form id="dropForm"><h2>Xóa bảng</h2><p id="dropMessage" class="danger-text"></p><label for="dropName">Nhập chính xác tên bảng để xác nhận</label><input id="dropName" required autocomplete="off"><div class="dialog-actions"><button type="button" id="cancelDrop">Hủy</button><button type="submit" class="primary" id="applyDrop" disabled>DROP TABLE</button></div></form></dialog>
-<dialog id="copyDialog"><h2>Copy Name</h2><p>Chọn tên và dùng Cmd/Ctrl+C để sao chép.</p><input id="copyName" readonly aria-label="Tên đối tượng"><div class="dialog-actions"><button id="closeCopy">Đóng</button></div></dialog>
-<dialog id="detailDialog"><h2 id="detailTitle"></h2><textarea id="detailText" readonly></textarea><div class="dialog-actions"><button id="detailRerun" hidden>Mở trong Editor</button><button id="detailCopy">Copy</button><button id="closeDetail">Đóng</button></div></dialog>
-<dialog id="dataDialog"><h2 id="dataTitle"></h2><p id="dataTarget"></p><div id="csvImportFields" hidden><label>Database <select id="importDb"></select></label> <label>Bảng <select id="importTable"></select></label><p>Dòng đầu là tên cột (có thể chọn ánh xạ). Ô trống không quote = NULL; "" = chuỗi rỗng.</p><button id="pickCsv">Mở CSV…</button><input id="csvFile" type="file" accept=".csv,text/csv" hidden><textarea id="csvText" placeholder="Hoặc dán nội dung CSV"></textarea><button id="parseCsv">Đọc CSV / ánh xạ</button></div><div id="dataFields"></div><button id="stageData">Tạo SQL xem trước</button><p>SQL xem trước</p><textarea id="dataPreview" readonly></textarea><div id="dataMessage" role="status"></div><div class="dialog-actions"><button id="cancelData">Đóng / Revert</button><button id="revertData">Xóa batch</button><button id="applyData" class="primary" disabled>Apply</button></div></dialog>
-<dialog id="snippetDialog"><form id="snippetForm" class="profile-form"><h2 id="snippetHeading">Thêm snippet</h2><label for="snippetName">Tên snippet</label><input id="snippetName" required maxlength="100"><label for="snippetSql">Nội dung SQL</label><textarea id="snippetSql" required maxlength="4000" spellcheck="false"></textarea><div id="snippetMessage" class="form-message" role="status"></div><div class="dialog-actions"><button id="snippetCancel" type="button">Hủy</button><button type="submit" class="primary">Lưu snippet</button></div></form></dialog>
+<dialog id="copyDialog"><h2>Sao chép tên</h2><p>Chọn tên và dùng Cmd/Ctrl+C để sao chép.</p><input id="copyName" readonly aria-label="Tên đối tượng"><div class="dialog-actions"><button id="closeCopy">Đóng</button></div></dialog>
+<dialog id="detailDialog"><h2 id="detailTitle"></h2><textarea id="detailText" readonly></textarea><div class="dialog-actions"><button id="detailRerun" hidden>Mở trong trình soạn thảo</button><button id="detailCopy">Sao chép</button><button id="closeDetail">Đóng</button></div></dialog>
+<dialog id="dataDialog"><h2 id="dataTitle"></h2><p id="dataTarget"></p><div id="csvImportFields" hidden><label>Cơ sở dữ liệu <select id="importDb"></select></label> <label>Bảng <select id="importTable"></select></label><p>Dòng đầu là tên cột (có thể chọn ánh xạ). Ô trống không dấu nháy = NULL; "" = chuỗi rỗng.</p><button id="pickCsv">Mở CSV…</button><input id="csvFile" type="file" accept=".csv,text/csv" hidden><textarea id="csvText" placeholder="Hoặc dán nội dung CSV"></textarea><button id="parseCsv">Đọc CSV / ánh xạ</button></div><div id="dataFields"></div><button id="stageData">Tạo SQL xem trước</button><p>SQL xem trước</p><textarea id="dataPreview" readonly></textarea><div id="dataMessage" role="status"></div><div class="dialog-actions"><button id="cancelData">Đóng / hoàn tác</button><button id="revertData">Xóa lô</button><button id="applyData" class="primary" disabled>Áp dụng</button></div></dialog>
+<dialog id="snippetDialog"><form id="snippetForm" class="profile-form"><h2 id="snippetHeading">Thêm mẫu SQL</h2><label for="snippetName">Tên mẫu SQL</label><input id="snippetName" required maxlength="100"><label for="snippetSql">Nội dung SQL</label><textarea id="snippetSql" required maxlength="4000" spellcheck="false"></textarea><div id="snippetMessage" class="form-message" role="status"></div><div class="dialog-actions"><button id="snippetCancel" type="button">Hủy</button><button type="submit" class="primary">Lưu mẫu SQL</button></div></form></dialog>
 <script>
 'use strict';
-const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',file:'<path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/>',folder:'<path d="M3 6h7l2 2h9v12H3z"/>',save:'<path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8"/>',play:'<path d="m8 4 13 8-13 8z" fill="currentColor" stroke="none"/>',bolt:'<path d="m13 2-8 12h7l-1 8 8-12h-7z"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-5l3 3M4 16l3 3a7 7 0 0 0 12-5"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',plus:'<path d="M12 5v14M5 12h14"/>',table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',right:'<path d="m9 5 7 7-7 7"/>',down:'<path d="m5 9 7 7 7-7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',code:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/>'};
+const paths={
+  selection:'<rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="3 3"/><path d="m9 8 7 4-7 4z" fill="currentColor" stroke="none"/>',
+  current:'<path d="M4 4h16M4 20h16M4 12h3"/><path d="m10 7 9 5-9 5z" fill="currentColor" stroke="none"/>',
+  structure:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M13 14h5M13 17h5"/>',
+  panelLeft:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  panelInfo:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M3 13h6"/>',
+  panelRight:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  panelBottom:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/>',
+  upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/>',
+  home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',file:'<path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/>',folder:'<path d="M3 6h7l2 2h9v12H3z"/>',save:'<path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8"/>',play:'<path d="m8 4 13 8-13 8z" fill="currentColor" stroke="none"/>',bolt:'<path d="m13 2-8 12h7l-1 8 8-12h-7z"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-5l3 3M4 16l3 3a7 7 0 0 0 12-5"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',plus:'<path d="M12 5v14M5 12h14"/>',table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',right:'<path d="m9 5 7 7-7 7"/>',down:'<path d="m5 9 7 7 7-7"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',code:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/>'};
 const icon=(name,cls='')=>'<svg class="'+cls+'" viewBox="0 0 24 24" aria-hidden="true">'+paths[name]+'</svg>';
 const $=id=>document.getElementById(id);
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+// One delegated tooltip also covers buttons created by the tree, tabs and dialogs.
+let tooltipTarget=null,tooltipTimer=null,tooltipElement=null;
+function hideControlTooltip(){
+  clearTimeout(tooltipTimer);tooltipTimer=null;
+  if(tooltipTarget&&tooltipElement){
+    const ids=(tooltipTarget.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==tooltipElement.id);
+    if(ids.length)tooltipTarget.setAttribute('aria-describedby',ids.join(' '));else tooltipTarget.removeAttribute('aria-describedby');
+  }
+  tooltipTarget=null;
+  if(tooltipElement)tooltipElement.remove();tooltipElement=null;
+}
+function controlTooltipTarget(target){
+  return target?.closest?.('button[data-tooltip],button[title]');
+}
+function scheduleControlTooltip(target){
+  if(!target||target===tooltipTarget)return;
+  hideControlTooltip();
+  const text=target.dataset.tooltip||target.title;
+  if(!text)return;
+  // Suppress the browser's duplicate tooltip for dynamically generated controls.
+  if(target.title){target.dataset.tooltip=text;target.removeAttribute('title');}
+  tooltipTarget=target;
+  tooltipTimer=setTimeout(()=>{
+    if(!target.isConnected||!target.getClientRects().length){hideControlTooltip();return;}
+    const tip=document.createElement('div');tip.id='controlTooltip';tip.className='control-tooltip';tip.setAttribute('role','tooltip');tip.textContent=text;
+    (target.closest('dialog[open]')||document.body).append(tip);tooltipElement=tip;
+    target.setAttribute('aria-describedby',[target.getAttribute('aria-describedby'),tip.id].filter(Boolean).join(' '));
+    const r=target.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+    const left=Math.max(8,Math.min(window.innerWidth-w-8,r.left+(r.width-w)/2));
+    const top=r.bottom+h+8<=window.innerHeight?r.bottom+6:Math.max(8,r.top-h-6);
+    tip.style.left=left+'px';tip.style.top=top+'px';
+  },400);
+}
+document.addEventListener('pointerover',e=>scheduleControlTooltip(controlTooltipTarget(e.target)));
+document.addEventListener('pointerout',e=>{
+  if(tooltipTarget&&controlTooltipTarget(e.target)===tooltipTarget&&!tooltipTarget.contains(e.relatedTarget))hideControlTooltip();
+});
+document.addEventListener('focusin',e=>scheduleControlTooltip(controlTooltipTarget(e.target)));
+document.addEventListener('focusout',e=>{if(tooltipTarget&&!tooltipTarget.contains(e.relatedTarget))hideControlTooltip();});
+document.addEventListener('pointerdown',hideControlTooltip,true);
+document.addEventListener('scroll',hideControlTooltip,true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideControlTooltip();});
+window.addEventListener?.('resize',hideControlTooltip);
+if(typeof MutationObserver!=='undefined'){
+  new MutationObserver(()=>{
+    if(tooltipTarget&&(!tooltipTarget.isConnected||!tooltipTarget.getClientRects().length))hideControlTooltip();
+  }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open','class']});
+}
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let token=location.hash.slice(1)||sessionStorage.getItem('vdb-token')||'';
 if(location.hash){sessionStorage.setItem('vdb-token',token);history.replaceState(null,'',location.pathname);}
 const editor=$('sql');
 let profiles=[], connections=[], active=null, editingProfile=null, defaultCatalog='';
+const remoteTokens=new Map();
 let initialized=false, saveTimer, saving=Promise.resolve(), persistError='';
 let profileBusy=false, pendingSave=null, pendingOpen=null, quitting=false;
 const defaultLayout={nav:true,info:true,right:false,output:true,navWidth:258,rightWidth:240,infoHeight:200,editorHeight:null,outputHeight:132};
@@ -232,6 +334,8 @@ function applyLayout(){
   const nav=layout.nav||layout.info,right=layout.right&&width>=700;
   $('navigator').classList.toggle('info-only',!layout.nav);
   w.classList.toggle('no-nav',!nav);w.classList.toggle('no-right',!right);
+  // Keep object actions available if their navigator controls are hidden.
+  for(const id of ['toolDb','toolTable','toolSearch','refresh'])$(id).hidden=layout.nav;
   for(const [id,visible] of [['navigator',nav],['navigatorContent',layout.nav],['navSplitter',nav],['information',layout.info],['infoSplitter',layout.info&&layout.nav],['sqlAdditions',right],['rightSplitter',right],['outputPanel',layout.output],['outputSplitter',layout.output]])$(id).hidden=!visible;
   for(const [id,key] of [['toggleNav','nav'],['toggleInfo','info'],['toggleRight','right'],['toggleOutput','output']])$(id).setAttribute('aria-pressed',String(key==='right'?right:layout[key]));
   const height=$('mainPanel').clientHeight||600;
@@ -251,16 +355,16 @@ function bindSplitter(id,key,axis,sign,region,min,max){
     el.onpointerup=el.onpointercancel=()=>{el.onpointermove=null;persist(true);};
   };
 }
-const initialSql='-- VDB Studio\n-- Chọn database hoặc bảng bên trái.\nSHOW DATABASES;\n';
+const initialSql='-- VDB Studio\n-- Chọn cơ sở dữ liệu hoặc bảng bên trái.\nSHOW DATABASES;\n';
 const newId=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const tab=(c=active)=>c?.tabs.find(t=>t.id===c.current);
 const profile=id=>profiles.find(p=>p.id===id);
 const connection=id=>connections.find(c=>c.id===id);
 function makeTab(c,sql='',name='',db=tab(c)?.db||'DEFAULT',saved=sql){
-  const id=c.nextId++;const t={id,fileKey:newId(),name:name||'Query '+id,sql,saved,db,results:[],selected:0,error:'',ran:false,filter:'',rowLimit:0,page:null,source:null,gridSelection:null,undo:[],redo:[]};c.tabs.push(t);c.current=id;return t;
+  const id=c.nextId++;const t={id,fileKey:newId(),name:name||'Truy vấn '+id,sql,saved,db,results:[],selected:0,error:'',ran:false,filter:'',rowLimit:0,page:null,source:null,gridSelection:null,undo:[],redo:[]};c.tabs.push(t);c.current=id;return t;
 }
 function makeConnection(p,session){
-  const c={id:p.id,path:p.path,schemas:[],expanded:new Set(),expandedTables:new Set(),selectedObject:null,infoTab:'object',schemaError:'',tabs:[],current:0,nextId:1,busy:false,logs:[],history:[],outputMode:'logs',outputFilter:'',outputDate:'',status:'Đang kết nối…',online:null,search:''};
+  const c={id:p.id,path:p.path,remote:!!p.remote,schemas:[],expanded:new Set(),expandedTables:new Set(),selectedObject:null,infoTab:'object',schemaError:'',tabs:[],current:0,nextId:1,busy:false,logs:[],history:[],outputMode:'logs',outputFilter:'',outputDate:'',status:'Đang kết nối…',online:null,search:''};
   if(session&&Array.isArray(session.tabs)){
     for(const t of session.tabs){
       if(!t||typeof t.sql!=='string'||typeof t.name!=='string')continue;
@@ -269,7 +373,7 @@ function makeConnection(p,session){
     if(Number.isInteger(session.selected)&&c.tabs[session.selected])c.current=c.tabs[session.selected].id;
   }
   if(Array.isArray(session?.history))c.history=session.history.filter(l=>l&&typeof l.sql==='string'&&typeof l.db==='string'&&Number.isFinite(l.timestamp)&&Math.abs(l.timestamp)<=8640000000000000&&typeof l.ok==='boolean'&&typeof l.message==='string'&&typeof l.time==='string'&&Number.isFinite(l.ms)).slice(0,50);
-  if(!c.tabs.length)makeTab(c,initialSql);
+  if(!c.tabs.length)makeTab(c,initialSql,'',p.remote?.database||'DEFAULT');
   return c;
 }
 function snapshot(){
@@ -307,7 +411,9 @@ window.vdbPrepareQuit=async()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persist(true);});
 async function api(path,body={}){
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-VDB-Token':token},body:JSON.stringify(body)});
+  let response;
+  try{response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-VDB-Token':token},body:JSON.stringify(body)});}
+  catch(error){throw new Error('Không thể liên lạc với máy chủ VDB Studio. Hãy kiểm tra tiến trình Studio và mở lại ứng dụng nếu cần.');}
   const fetchStart=performance.now();
   const data=await response.json();
   const fetchMs=performance.now()-fetchStart;
@@ -315,7 +421,14 @@ async function api(path,body={}){
   if(path==='/api/query'||path==='/api/guarded-query')data.fetch_ms=fetchMs;
   return data;
 }
-function query(c,sql,database=''){return api('/api/query',{catalog:c.path,sql,database}).then(d=>d.results);}
+function connectionBody(p){
+  if(!p.remote)return {catalog:p.path};
+  const token=remoteTokens.get(p.id)||p.remote.token||'';
+  if(!token)throw new Error('Thiếu mã xác thực VDB. Sửa kết nối và nhập lại mã xác thực.');
+  return {remote:{url:p.remote.url,token,timeoutMs:p.remote.timeoutMs,caFile:p.remote.caFile}};
+}
+function queryBody(c,sql,database=''){return {...connectionBody(c.remote?profile(c.id):c),sql,database};}
+function query(c,sql,database=''){return api('/api/query',queryBody(c,sql,database)).then(d=>d.results);}
 function addTab(sql='',name='',db=tab()?.db||'DEFAULT',saved=sql){
   if(!active)return;const t=makeTab(active,sql,name,db,saved);activate(t.id);
 }
@@ -326,11 +439,11 @@ function renderActive(){
 }
 function renderStatus(){
   const c=active,p=c&&profile(c.id);
-  $('connectionText').textContent=c?p?.name||c.path:'Home';
+  $('connectionText').textContent=c?p?.name||c.path:'Trang chủ';
   $('connectionText').title=c?.path||'';
   for(const id of ['connectionDot','statusDot'])$(id).className='dot'+(c?.online===true?' ok':c?.online===false?' bad':'');
   $('status').textContent=persistError||(c?c.status:'Chọn một kết nối');
-  $('catalogTitle').textContent=p?.name||'VDB local catalog';if(c)renderInfo(c);
+  $('catalogTitle').textContent=p?.name||'Tệp CSDL VDB cục bộ';if(c)renderInfo(c);
 }
 function setStatus(c,text,ok){
   c.status=text;if(ok!==undefined)c.online=ok;
@@ -341,8 +454,8 @@ function renderConnections(){
   for(const c of connections){
     const el=document.createElement('div');el.className='connection-tab'+(active===c?' active':'');
     const dot=document.createElement('span');dot.className='dot'+(c.online===true?' ok':c.online===false?' bad':'');dot.title=c.busy?'Đang chạy':c.online===true?'Đã kết nối':c.online===false?'Lỗi kết nối':'Đang kết nối';
-    const b=document.createElement('button');b.className='open-connection';b.textContent=profile(c.id)?.name||c.path;b.title=c.path;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(active===c));b.onclick=()=>showConnection(c);
-    const x=document.createElement('button');x.className='close';x.title='Đóng kết nối';x.setAttribute('aria-label','Đóng '+b.textContent);x.innerHTML=icon('close');x.disabled=c.busy||pendingOpen?.c===c||pendingSave?.c===c;x.onclick=()=>closeConnection(c);
+    const b=document.createElement('button');b.className='open-connection';b.textContent=profile(c.id)?.name||c.path;b.dataset.tooltip='Chuyển tới kết nối '+b.textContent;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(active===c));b.onclick=()=>showConnection(c);
+    const x=document.createElement('button');x.className='close';x.dataset.tooltip='Đóng kết nối '+b.textContent;x.setAttribute('aria-label','Đóng '+b.textContent);x.innerHTML=icon('close');x.disabled=c.busy||pendingOpen?.c===c||pendingSave?.c===c;x.onclick=()=>closeConnection(c);
     el.append(dot,b,x);root.append(el);
   }
 }
@@ -357,25 +470,26 @@ function renderProfiles(){
   const list=profiles.filter(p=>(p.name+' '+p.path).toLowerCase().includes(q)).sort((a,b)=>$('profileSort').value==='name'?a.name.localeCompare(b.name,'vi'):(b.lastUsed||0)-(a.lastUsed||0));
   for(const p of list){
     const card=document.createElement('article');card.className='profile-card';
-    const open=document.createElement('button');open.className='profile-open';open.innerHTML='<span class="brandmark">'+icon('db')+'</span><span><span class="profile-title">'+escapeHtml(p.name)+'</span><span class="profile-caption">'+(connection(p.id)?'Đang mở':'Catalog cục bộ')+'</span></span>';open.onclick=()=>openProfile(p);
+    const open=document.createElement('button');open.className='profile-open';open.dataset.tooltip='Mở kết nối '+p.name;open.setAttribute('aria-label','Mở kết nối '+p.name);open.innerHTML='<span class="brandmark">'+icon('db')+'</span><span><span class="profile-title">'+escapeHtml(p.name)+'</span><span class="profile-caption">'+(connection(p.id)?'Đang mở':p.remote?'Máy chủ VDB · VDBC':'Tệp CSDL cục bộ')+'</span></span>';open.onclick=()=>openProfile(p);
     const path=document.createElement('div');path.className='profile-path';path.textContent=p.path;
     const actions=document.createElement('div');actions.className='profile-actions';
-    const make=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=action;return b;};
+    const make=(label,description,action)=>{const b=document.createElement('button');b.textContent=label;b.dataset.tooltip=description;b.onclick=action;return b;};
     const spacer=document.createElement('span');spacer.className='spacer';
-    actions.append(make('Mở',()=>openProfile(p)),make('Kiểm tra',()=>checkProfile(p)),spacer,make('Sửa',()=>editProfile(p)),make('Xóa',()=>removeProfile(p)));
+    actions.append(make('Kiểm tra','Kiểm tra khả năng kết nối',()=>checkProfile(p)),spacer,make('Sửa','Chỉnh sửa cấu hình kết nối',()=>editProfile(p)),make('Xóa','Xóa cấu hình kết nối đã lưu',()=>removeProfile(p)));
     card.append(open,path,actions);root.append(card);
   }
-  if(!list.length){const msg=document.createElement('p');msg.textContent=q?'Không tìm thấy kết nối.':'Chưa có kết nối. Tạo hoặc chọn một catalog VDB.';root.append(msg);}
+  if(!list.length){const msg=document.createElement('p');msg.textContent=q?'Không tìm thấy kết nối.':'Chưa có kết nối. Thêm máy chủ VDB hoặc tệp CSDL cục bộ.';root.append(msg);}
 }
 async function checkProfile(p){
   $('homeMessage').textContent='Đang kiểm tra '+p.name+'…';
-  try{await api('/api/catalog',{catalog:p.path});$('homeMessage').textContent='Kết nối thành công: '+p.name;}
+  try{await api('/api/catalog',connectionBody(p));$('homeMessage').textContent='Kết nối thành công: '+p.name;}
   catch(e){$('homeMessage').textContent='Kết nối thất bại: '+e.message;}
 }
 async function openProfile(p){
+  if(p.remote&&!remoteTokens.get(p.id)&&!p.remote.token){editProfile(p);return;}
   let c=connection(p.id);
   p.lastUsed=Date.now();
-  if(c){showConnection(c);if(c.online===false)refreshAction(c);return;}
+  if(c){showConnection(c);if(c.online===false)await refreshAction(c);return;}
   c=makeConnection(p);connections.push(c);showConnection(c);await refreshAction(c);
 }
 function confirmAction(title,message,action){
@@ -389,35 +503,104 @@ function closeConnection(c,after){
   const close=()=>{connections=connections.filter(x=>x!==c);if(active===c){if(connections.length)showConnection(connections.at(-1));else showHome();}else{renderConnections();renderProfiles();persist(true);}after?.();};
   if(dirty(c))confirmAction('Đóng kết nối','Kết nối có SQL chưa lưu. Đóng sẽ bỏ các bản nháp trong kết nối này. Tiếp tục?',close);else close();
 }
+function parseProfileUrl(value){
+  const match=/^(?:vdbc:vdb|vdbc|jdbc:vdb)(\+tls)?:\/\/([A-Za-z0-9_.-]+)(?::(\d{1,5}))?(?:\/([A-Za-z_][A-Za-z0-9_]*))?$/i.exec(value.trim());
+  if(!match)throw new Error('URL không hợp lệ. Dùng vdbc:vdb://host:8686/DEFAULT hoặc vdbc:vdb+tls://host:8686/DEFAULT.');
+  const port=Number(match[3]||8686);
+  if(port<1||port>65535)throw new Error('Cổng phải từ 1 đến 65535.');
+  const host=match[2],database=(match[4]||'DEFAULT').toUpperCase(),tls=!!match[1];
+  return {host,port,database,tls,url:'vdbc:vdb'+(tls?'+tls':'')+'://'+host+':'+port+'/'+database};
+}
+function profileHostUrl(){
+  return 'vdbc:vdb'+($('profileTls').value==='tls'?'+tls':'')+'://'+$('profileHost').value.trim()+':'+$('profilePort').value+'/'+$('profileDatabase').value.trim();
+}
+function profileTab(name){
+  for(const [key,tabId,panelId] of [['main','profileMainTab','profileMainPanel'],['driver','profileDriverTab','profileDriverPanel'],['ssh','profileSshTab','profileSshPanel']]){
+    $(tabId).setAttribute('aria-selected',String(name===key));$(panelId).hidden=name!==key;
+  }
+}
+function syncProfileForm(){
+  const remote=$('profileKind').value==='remote',byUrl=$('profileByUrl').checked,opened=!!(editingProfile&&connection(editingProfile.id));
+  $('profileRemoteFields').hidden=$('profileAuthFields').hidden=!remote;$('profileLocalFields').hidden=remote;
+  $('profileKind').disabled=opened;
+  $('profileByHost').disabled=$('profileByUrl').disabled=!remote||opened;
+  $('profilePath').readOnly=opened;$('profilePath').disabled=remote;
+  $('profileMode').disabled=remote||opened;$('pickCatalog').disabled=remote||opened||!window.webkit?.messageHandlers?.vdbCatalog;
+  for(const id of ['profileHost','profilePort','profileDatabase','profileTls'])$(id).disabled=!remote||byUrl||opened;
+  $('profileUrl').readOnly=!byUrl||opened;$('profileUrl').disabled=!remote;
+  for(const id of ['profileTimeout','profileCaFile','profilePassword','profileSavePassword'])$(id).disabled=!remote;
+  for(const id of ['profileDriverTab','profileSshTab'])$(id).disabled=!remote;
+  if(remote){
+    if(!byUrl)$('profileUrl').value=profileHostUrl();
+    else try{const parsed=parseProfileUrl($('profileUrl').value);$('profileHost').value=parsed.host;$('profilePort').value=parsed.port;$('profileDatabase').value=parsed.database;$('profileTls').value=parsed.tls?'tls':'tcp';}catch(e){}
+  }
+  $('profileTransportNote').textContent=$('profileTls').value==='tls'?'TLS xác minh tên máy chủ và chứng chỉ CA.':'TCP truyền mã xác thực không mã hóa. Chỉ sử dụng trên mạng phát triển tin cậy.';
+  $('profileDriverName').textContent=remote?'VDBC nguyên bản · Giao thức truyền v1':'Bộ máy VDB cục bộ';
+}
 function editProfile(p=null){
   editingProfile=p;$('profileHeading').textContent=p?'Sửa kết nối':'Kết nối mới';
-  $('profileName').value=p?.name||'';$('profilePath').value=p?.path||'';$('profileMode').value='existing';
-  const opened=!!(p&&connection(p.id));
-  $('profilePath').readOnly=opened;$('profileMode').disabled=opened;$('pickCatalog').disabled=opened||!window.webkit?.messageHandlers?.vdbCatalog;
-  $('profileMessage').textContent=opened?'Đóng kết nối trước khi đổi catalog.':window.webkit?.messageHandlers?.vdbCatalog?'':'Nhập đường dẫn tuyệt đối đến catalog trên máy chạy VDB.';
-  $('profileDialog').showModal();$('profileName').focus();
+  $('profileKind').value=p?(p.remote?'remote':'local'):'remote';
+  $('profileName').value=p?.name||'';$('profilePath').value=p&&!p.remote?p.path:'';$('profileMode').value='existing';
+  const config=p?.remote?parseProfileUrl(p.remote.url):parseProfileUrl('vdbc:vdb://localhost:8686/DEFAULT');
+  $('profileHost').value=config.host;$('profilePort').value=config.port;$('profileDatabase').value=config.database;$('profileTls').value=config.tls?'tls':'tcp';
+  $('profileByUrl').checked=!!p?.remote?.byUrl;$('profileByHost').checked=!$('profileByUrl').checked;$('profileUrl').value=config.url;
+  $('profileTimeout').value=p?.remote?.timeoutMs||30000;$('profileCaFile').value=p?.remote?.caFile||'';
+  $('profilePassword').value=p?(remoteTokens.get(p.id)||p.remote?.token||''):'';$('profileSavePassword').checked=!!p?.remote?.token;
+  $('profileMessage').textContent=p&&connection(p.id)?'Đóng kết nối trước khi thay đổi địa chỉ.':'';
+  profileTab('main');syncProfileForm();$('profileDialog').showModal();$('profileName').focus();
 }
+for(const id of ['profileKind','profileByHost','profileByUrl','profileTls'])$(id).onchange=syncProfileForm;
+for(const id of ['profileHost','profilePort','profileDatabase','profileUrl'])$(id).oninput=syncProfileForm;
+$('profileMainTab').onclick=()=>profileTab('main');
+$('profileDriverTab').onclick=()=>profileTab('driver');
+$('profileSshTab').onclick=()=>profileTab('ssh');
 function removeProfile(p){
-  const remove=()=>{profiles=profiles.filter(x=>x!==p);renderProfiles();persist(true);};
-  confirmAction('Xóa hồ sơ kết nối','Chỉ xóa hồ sơ '+p.name+'. Tệp catalog và dữ liệu vẫn được giữ.',()=>{
+  const remove=()=>{remoteTokens.delete(p.id);profiles=profiles.filter(x=>x!==p);renderProfiles();persist(true);};
+  confirmAction('Xóa hồ sơ kết nối','Chỉ xóa hồ sơ '+p.name+'. Dữ liệu vẫn được giữ.',()=>{
     const c=connection(p.id);if(c)closeConnection(c,remove);else remove();
   });
 }
 async function submitProfile(test=false){
-  if(profileBusy||!$('profileForm').reportValidity())return;
-  const name=$('profileName').value.trim(),path=$('profilePath').value.trim(),create=$('profileMode').value==='new';
-  if(!name||!path){$('profileMessage').textContent='Tên và đường dẫn không được để trống.';return;}
-  profileBusy=true;for(const id of ['testProfile','saveProfile','cancelProfile','pickCatalog'])$(id).disabled=true;
+  if(profileBusy)return;
+  const name=$('profileName').value.trim(),remote=$('profileKind').value==='remote',path=$('profilePath').value.trim(),create=$('profileMode').value==='new';
+  let config,secret,request;
   try{
-    if(test&&create){$('profileMessage').textContent='Chọn Lưu & mở để tạo catalog mới; kiểm tra sẽ được thực hiện khi tạo.';return;}
-    const result=await api('/api/catalog',{catalog:path,create});
-    const duplicate=profiles.find(p=>p.path===result.catalog&&p!==editingProfile);
-    if(duplicate){$('profileMessage').textContent='Catalog đã có hồ sơ: '+duplicate.name;return;}
+    if(!name||name.length>100)throw new Error('Tên kết nối phải từ 1 đến 100 ký tự.');
+    if(remote){
+      config=parseProfileUrl($('profileByUrl').checked?$('profileUrl').value:profileHostUrl());
+      const timeoutMs=Number($('profileTimeout').value);
+      if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>300000)throw new Error('Timeout phải từ 1000 đến 300000 ms.');
+      secret=$('profilePassword').value;
+      if(secret.length<32)throw new Error('Mã xác thực VDB phải có ít nhất 32 ký tự.');
+      config={...config,timeoutMs,caFile:$('profileCaFile').value.trim(),byUrl:$('profileByUrl').checked};
+      request={remote:{url:config.url,token:secret,timeoutMs,caFile:config.caFile}};
+    }else{
+      if(!path)throw new Error('Nhập đường dẫn tệp CSDL.');
+      if(test&&create){$('profileMessage').textContent='Chọn Lưu & mở để tạo tệp CSDL mới; kiểm tra sẽ được thực hiện khi tạo.';return;}
+      request={catalog:path,create};
+    }
+  }catch(e){$('profileMessage').textContent=e.message;return;}
+  profileBusy=true;
+  const formControls=Array.from($('profileForm').elements||[]);
+  const previousDisabled=formControls.map(control=>control.disabled);
+  for(const control of formControls)control.disabled=true;
+  $('profileMessage').textContent='Đang kiểm tra kết nối…';
+  try{
+    const result=await api('/api/catalog',request);
+    const endpoint=remote?config.url:result.catalog;
+    const duplicate=profiles.find(p=>p.path===endpoint&&p!==editingProfile);
+    if(duplicate){$('profileMessage').textContent='Đã có hồ sơ kết nối: '+duplicate.name;return;}
     if(test){$('profileMessage').textContent='Kết nối thành công.';return;}
-    const p=editingProfile||{id:newId(),lastUsed:0};p.name=name;p.path=result.catalog;if(!editingProfile)profiles.push(p);
-    $('profileDialog').close();await openProfile(p);persist(true);
+    const p=editingProfile||{id:newId(),lastUsed:0};p.name=name;p.path=endpoint;
+    if(remote){
+      p.remote=config;remoteTokens.set(p.id,secret);
+      if($('profileSavePassword').checked)p.remote.token=secret;
+    }else{delete p.remote;remoteTokens.delete(p.id);}
+    if(!editingProfile)profiles.push(p);
+    const existing=connection(p.id);if(existing&&remote)existing.online=false;
+    $('profileDialog').close();$('profilePassword').value='';await openProfile(p);persist(true);
   }catch(e){$('profileMessage').textContent=e.message;}
-  finally{profileBusy=false;for(const id of ['testProfile','saveProfile','cancelProfile'])$(id).disabled=false;$('pickCatalog').disabled=$('profilePath').readOnly||!window.webkit?.messageHandlers?.vdbCatalog;}
+  finally{profileBusy=false;formControls.forEach((control,i)=>control.disabled=previousDisabled[i]);syncProfileForm();}
 }
 window.vdbCatalogPicked=encoded=>{
   if(adminPicker){const id=adminPicker;adminPicker=null;if(encoded&&$('adminDialog').open){$(id).value=new TextDecoder().decode(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));$('adminMessage').textContent='';}lockAdmin(adminBusy);return;}
@@ -436,20 +619,20 @@ function adminModeChanged(){
   $('adminApply').textContent=restore?'Phục hồi':'Sao lưu';$('adminMessage').textContent='';
 }
 async function openAdmin(){
-  const c=active;if(!c||c.busy||adminBusy)return;
-  adminTarget=c;$('adminCatalog').textContent=c.path;$('adminStatus').textContent='Đang kiểm tra catalog…';
+  const c=active;if(!c||c.remote||c.busy||adminBusy)return;
+  adminTarget=c;$('adminCatalog').textContent=c.path;$('adminStatus').textContent='Đang kiểm tra tệp CSDL…';
   $('adminMode').value='backup';$('adminBackup').value='';$('adminDestination').value='';adminModeChanged();
   lockAdmin(true);$('adminDialog').showModal();setBusy(c,true);
-  try{const result=await query(c,'SHOW DATABASES;');$('adminStatus').textContent='Catalog hoạt động · '+result[0].rows.length+' database · '+connections.length+' kết nối Studio · '+c.logs.length+' mục Action Output';}
-  catch(e){$('adminStatus').textContent='Không thể đọc catalog: '+e.message;}
+  try{const result=await query(c,'SHOW DATABASES;');$('adminStatus').textContent='Tệp CSDL đang hoạt động · '+result[0].rows.length+' cơ sở dữ liệu · '+connections.length+' kết nối Studio · '+c.logs.length+' mục nhật ký thực thi';}
+  catch(e){$('adminStatus').textContent='Không thể đọc tệp CSDL: '+e.message;}
   finally{lockAdmin(false);setBusy(c,false);updateActions();}
 }
 async function submitAdmin(){
   const c=adminTarget;if(!c||adminBusy||adminPicker||c.busy)return;
   const restore=$('adminMode').value==='restore',backup=$('adminBackup').value.trim(),catalog=restore?$('adminDestination').value.trim():c.path;
-  if(!backup.startsWith('/')||!catalog.startsWith('/')||backup===catalog|| (restore&&catalog===c.path)){$('adminMessage').textContent='Chọn hai đường dẫn tuyệt đối khác nhau; catalog phục hồi phải là tệp mới.';return;}
+  if(!backup.startsWith('/')||!catalog.startsWith('/')||backup===catalog|| (restore&&catalog===c.path)){$('adminMessage').textContent='Chọn hai đường dẫn tuyệt đối khác nhau; tệp CSDL phục hồi phải là tệp mới.';return;}
   const action=restore?'RESTORE':'BACKUP',start=performance.now();lockAdmin(true);setBusy(c,true);
-  try{const result=await api(restore?'/api/restore':'/api/backup',{catalog,backup});const message=restore?'Đã phục hồi '+result.catalog+'. Mở catalog mới từ Home.':'Đã sao lưu '+result.backup;$('adminMessage').textContent=message;log(c,action,true,message,performance.now()-start);}
+  try{const result=await api(restore?'/api/restore':'/api/backup',{catalog,backup});const message=restore?'Đã phục hồi '+result.catalog+'. Mở tệp CSDL mới từ trang chủ.':'Đã sao lưu '+result.backup;$('adminMessage').textContent=message;log(c,action,true,message,performance.now()-start);}
   catch(e){$('adminMessage').textContent=e.message;log(c,action,false,e.message,performance.now()-start);}
   finally{lockAdmin(false);setBusy(c,false);updateActions();}
 }
@@ -462,19 +645,20 @@ $('adminClose').onclick=()=>{if(!adminBusy&&!adminPicker){$('adminDialog').close
 $('adminDialog').addEventListener('cancel',e=>{if(adminBusy||adminPicker)e.preventDefault();else adminTarget=null;});
 $('profileForm').onsubmit=e=>{e.preventDefault();submitProfile();};
 $('testProfile').onclick=()=>submitProfile(true);$('cancelProfile').onclick=()=>$('profileDialog').close();
+$('profileDialog').addEventListener('close',()=>{$('profilePassword').value='';});
 $('profileDialog').addEventListener('cancel',e=>{if(profileBusy)e.preventDefault();});
-$('homeButton').onclick=showHome;$('newConnection').onclick=$('homeNew').onclick=()=>editProfile();
+$('homeButton').onclick=showHome;$('newConnection').onclick=()=>editProfile();
 $('profileSearch').oninput=renderProfiles;$('profileSort').onchange=renderProfiles;
 function renderTabs(){
   const c=active;$('tabs').replaceChildren();
   for(const t of c.tabs){
     const el=document.createElement('div');el.className='tab'+(t.id===c.current?' active':'');el.setAttribute('role','tab');el.setAttribute('aria-selected',String(t.id===c.current));el.tabIndex=0;
-    el.innerHTML=icon('code')+'<span>'+escapeHtml(t.name)+'</span>'+(t.sql!==t.saved?'<span class="dirty-mark" title="Chưa lưu">•</span>':'')+'<button class="close" title="Đóng tab">'+icon('close')+'</button>';
+    el.innerHTML=icon('code')+'<span>'+escapeHtml(t.name)+'</span>'+(t.sql!==t.saved?'<span class="dirty-mark" title="Chưa lưu">•</span>':'')+'<button class="close" data-tooltip="Đóng tab SQL" aria-label="Đóng tab SQL">'+icon('close')+'</button>';
     el.addEventListener('click',()=>activate(t.id));el.addEventListener('keydown',e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();activate(t.id);}});
     el.querySelector('button').onclick=e=>{e.stopPropagation();closeTab(c,t);};
     $('tabs').append(el);
   }
-  const plus=document.createElement('button');plus.className='add-tab';plus.title='Tab mới';plus.innerHTML=icon('plus');plus.onclick=()=>addTab();$('tabs').append(plus);
+  const plus=document.createElement('button');plus.className='add-tab';plus.dataset.tooltip='Tạo tab SQL mới (Ctrl/⌘ + N)';plus.setAttribute('aria-label','Tạo tab SQL mới');plus.innerHTML=icon('plus');plus.onclick=()=>addTab();$('tabs').append(plus);
 }
 function closeTab(c,t){
   if(!c||!t||c.busy||pendingSave?.t===t||pendingOpen?.c===c)return;
@@ -485,7 +669,7 @@ function renderDatabase(){
   const names=active.schemas.map(s=>s.name);if(!names.includes('DEFAULT'))names.unshift('DEFAULT');
   if(!names.includes(tab().db))names.push(tab().db);
   $('database').replaceChildren(...names.map(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;return o;}));
-  $('database').value=tab().db;$('activeDb').textContent='Database: '+tab().db;
+  $('database').value=tab().db;$('activeDb').textContent='CSDL: '+tab().db;
 }
 const identifier=/^[A-Za-z_][A-Za-z0-9_]*$/;
 const validIdentifier=name=>typeof name==='string'&&identifier.test(name);
@@ -503,13 +687,13 @@ function describeForeignKeys(result,columns,allColumns){
   const names=new Set();
   const parseKeys=(value,available)=>{
     const keys=typeof value==='string'?value.split(','):[];
-    if(!keys.length||new Set(keys).size!==keys.length||keys.some(key=>!available?.some(col=>col.name===key)))throw new Error('Metadata khóa ngoại không hợp lệ');
+    if(!keys.length||new Set(keys).size!==keys.length||keys.some(key=>!available?.some(col=>col.name===key)))throw new Error('Siêu dữ liệu khóa ngoại không hợp lệ');
     return keys;
   };
   return metadataRows(result,['FOREIGN_KEY','COLUMN','REFERENCED_TABLE','REFERENCED_COLUMN']).map(([name,column,target,targetColumn])=>{
-    if(!validIdentifier(name)||names.has(name)||!validIdentifier(target))throw new Error('Metadata khóa ngoại không hợp lệ');
+    if(!validIdentifier(name)||names.has(name)||!validIdentifier(target))throw new Error('Siêu dữ liệu khóa ngoại không hợp lệ');
     const keys=parseKeys(column,columns),targetKeys=parseKeys(targetColumn,allColumns.get(target));
-    if(keys.length!==targetKeys.length)throw new Error('Metadata khóa ngoại không hợp lệ');
+    if(keys.length!==targetKeys.length)throw new Error('Siêu dữ liệu khóa ngoại không hợp lệ');
     names.add(name);return {name,keys,target,targetKeys};
   });
 }
@@ -520,23 +704,23 @@ function describeIndexes(result,columns){
   if(hasUnique)keysRequired.push('UNIQUE');
   return metadataRows(result,keysRequired).map(([name,column,entries,cardinality,height,unique=0])=>{
     const keys=typeof column==='string'?column.split(','):[];
-    if(!validIdentifier(name)||names.has(name)||!keys.length||new Set(keys).size!==keys.length||keys.some(key=>!columns.some(col=>col.name===key))||![entries,cardinality,height].every(Number.isSafeInteger)||entries<0||cardinality<0||cardinality>entries||height<1||![0,1,false,true].includes(unique))throw new Error('Metadata index không hợp lệ');
+    if(!validIdentifier(name)||names.has(name)||!keys.length||new Set(keys).size!==keys.length||keys.some(key=>!columns.some(col=>col.name===key))||![entries,cardinality,height].every(Number.isSafeInteger)||entries<0||cardinality<0||cardinality>entries||height<1||![0,1,false,true].includes(unique))throw new Error('Siêu dữ liệu chỉ mục không hợp lệ');
     names.add(name);return {name,keys,entries,cardinality,height,unique:Boolean(unique)};
   });
 }
 const columnType=column=>column.type==='VARCHAR'?column.type+'('+column.limit+')':column.type;
 const columnFlags=column=>[column.primary?'PK':'',column.unique?'UNIQUE':'',column.required?'NOT NULL':''].filter(Boolean);
 function metadataRows(result,keys){
-  if(!Array.isArray(result?.columns)||!Array.isArray(result?.rows)||keys.some(k=>result.columns.indexOf(k)<0||result.columns.indexOf(k)!==result.columns.lastIndexOf(k)))throw new Error('Metadata SQL không hợp lệ');
+  if(!Array.isArray(result?.columns)||!Array.isArray(result?.rows)||keys.some(k=>result.columns.indexOf(k)<0||result.columns.indexOf(k)!==result.columns.lastIndexOf(k)))throw new Error('Siêu dữ liệu SQL không hợp lệ');
   const indexes=keys.map(k=>result.columns.indexOf(k));
   return result.rows.map(row=>{
-    if(!Array.isArray(row)||row.length!==result.columns.length)throw new Error('Hàng metadata không hợp lệ');
+    if(!Array.isArray(row)||row.length!==result.columns.length)throw new Error('Hàng siêu dữ liệu không hợp lệ');
     return indexes.map(i=>row[i]);
   });
 }
 function metadataNames(result,key){
   const names=metadataRows(result,[key]).map(row=>row[0]);
-  if(names.some(n=>!validIdentifier(n))||new Set(names).size!==names.length)throw new Error('Tên đối tượng trong catalog không hợp lệ');
+  if(names.some(n=>!validIdentifier(n))||new Set(names).size!==names.length)throw new Error('Tên đối tượng trong tệp CSDL không hợp lệ');
   return names;
 }
 function describeColumns(result){
@@ -615,7 +799,7 @@ async function refresh(c){
     for(const name of list){
       const result=await query(c,'SHOW TABLES;',name),tables=metadataNames(result[0],'TABLE');
       const views=metadataNames((await query(c,'SHOW VIEWS;',name))[0],'VIEW');
-      if(views.some(view=>tables.includes(view)))throw new Error('Tên bảng và view bị trùng');
+      if(views.some(view=>tables.includes(view)))throw new Error('Tên bảng và khung nhìn bị trùng');
       const columns=await describeTables(c,name,[...tables,...views]);
       const indexes=await describeTableIndexes(c,name,tables,columns);
       const foreignKeys=await describeTableForeignKeys(c,name,tables,columns);
@@ -632,85 +816,85 @@ async function refresh(c){
       else if(object.column&&!columnsFor(c,object.db,object.name).some(col=>col.name===object.column))c.selectedObject={...object,column:null};
     }
     c.expandedTables=new Set(next.flatMap(s=>s.tables.map(n=>tableKey(s.name,n))).filter(key=>c.expandedTables.has(key)));
-    if(active===c){renderDatabase();renderTree();}setStatus(c,'Đã cập nhật schemas',true);persist();
+    if(active===c){renderDatabase();renderTree();}setStatus(c,'Đã cập nhật lược đồ',true);persist();
   }catch(e){c.schemaError=e.message;if(active===c)renderTree();throw e;}
 }
 function objectMarkup(c){
   const obj=c.selectedObject||{db:tab(c).db},schema=schemaFor(c,obj.db);
-  const prefix=c.schemaError?'<p class="danger-text">Metadata có thể đã cũ: '+escapeHtml(c.schemaError)+'</p>':'';
-  if(!schema)return prefix+'<p>Chọn database hoặc bảng để xem thông tin.</p>';
-  if(!obj.name)return prefix+'<b>'+escapeHtml(obj.db)+'</b><dl><dt>Loại</dt><dd>Database</dd><dt>Số bảng</dt><dd>'+schema.tables.length+'</dd><dt>Số view</dt><dd>'+(schema.views||[]).length+'</dd></dl>';
+  const prefix=c.schemaError?'<p class="danger-text">Siêu dữ liệu có thể đã cũ: '+escapeHtml(c.schemaError)+'</p>':'';
+  if(!schema)return prefix+'<p>Chọn cơ sở dữ liệu hoặc bảng để xem thông tin.</p>';
+  if(!obj.name)return prefix+'<b>'+escapeHtml(obj.db)+'</b><dl><dt>Loại</dt><dd>Cơ sở dữ liệu</dd><dt>Số bảng</dt><dd>'+schema.tables.length+'</dd><dt>Số khung nhìn</dt><dd>'+(schema.views||[]).length+'</dd></dl>';
   const columns=columnsFor(c,obj.db,obj.name);
   const selected=obj.column?columns.filter(col=>col.name===obj.column):columns;
-  if(hasView(c,obj.db,obj.name))return prefix+'<b>'+escapeHtml(obj.db+'.'+obj.name)+'</b><dl><dt>Loại</dt><dd>View · chỉ đọc</dd><dt>Số cột</dt><dd>'+columns.length+'</dd></dl>'+selected.map(col=>'<div class="info-column"><strong>'+escapeHtml(col.name)+'</strong><span class="type">'+escapeHtml(columnType(col))+'</span></div>').join('');
+  if(hasView(c,obj.db,obj.name))return prefix+'<b>'+escapeHtml(obj.db+'.'+obj.name)+'</b><dl><dt>Loại</dt><dd>Khung nhìn · chỉ đọc</dd><dt>Số cột</dt><dd>'+columns.length+'</dd></dl>'+selected.map(col=>'<div class="info-column"><strong>'+escapeHtml(col.name)+'</strong><span class="type">'+escapeHtml(columnType(col))+'</span></div>').join('');
   const indexes=indexesFor(c,obj.db,obj.name);
   const foreignKeys=foreignKeysFor(c,obj.db,obj.name).filter(fk=>!obj.column||fk.keys.includes(obj.column));
-  return prefix+'<b>'+escapeHtml(obj.db+'.'+obj.name)+'</b><dl><dt>Loại</dt><dd>'+(obj.column?'Column · '+escapeHtml(obj.column):'Table')+'</dd><dt>Số cột</dt><dd>'+columns.length+'</dd></dl>'+
-    selected.map(col=>'<div class="info-column"><strong>'+escapeHtml(col.name)+'</strong><span class="type">'+escapeHtml(columnType(col))+'</span>'+columnFlags(col).map(flag=>'<span class="constraint">'+flag+'</span>').join('')+'</div>').join('')+(!obj.column?'<p>Indexes ('+indexes.length+')</p>'+indexes.map(ix=>'<div class="info-column"><strong>'+escapeHtml(ix.name)+(ix.unique?' · UNIQUE':'')+'</strong><span>'+escapeHtml(ix.keys.join(', '))+'</span><span>'+ix.entries+' khóa · '+ix.cardinality+' phân biệt · cao '+ix.height+'</span></div>').join(''):'')+'<p>Foreign Keys ('+foreignKeys.length+')</p>'+foreignKeys.map(fk=>'<div class="info-column"><strong>'+escapeHtml(fk.name)+'</strong><span>'+escapeHtml(fk.keys.join(', ')+' → '+fk.target+' ('+fk.targetKeys.join(', ')+')')+'</span></div>').join('');
+  return prefix+'<b>'+escapeHtml(obj.db+'.'+obj.name)+'</b><dl><dt>Loại</dt><dd>'+(obj.column?'Cột · '+escapeHtml(obj.column):'Bảng')+'</dd><dt>Số cột</dt><dd>'+columns.length+'</dd></dl>'+
+    selected.map(col=>'<div class="info-column"><strong>'+escapeHtml(col.name)+'</strong><span class="type">'+escapeHtml(columnType(col))+'</span>'+columnFlags(col).map(flag=>'<span class="constraint">'+flag+'</span>').join('')+'</div>').join('')+(!obj.column?'<p>Chỉ mục ('+indexes.length+')</p>'+indexes.map(ix=>'<div class="info-column"><strong>'+escapeHtml(ix.name)+(ix.unique?' · UNIQUE':'')+'</strong><span>'+escapeHtml(ix.keys.join(', '))+'</span><span>'+ix.entries+' khóa · '+ix.cardinality+' phân biệt · cao '+ix.height+'</span></div>').join(''):'')+'<p>Khóa ngoại ('+foreignKeys.length+')</p>'+foreignKeys.map(fk=>'<div class="info-column"><strong>'+escapeHtml(fk.name)+'</strong><span>'+escapeHtml(fk.keys.join(', ')+' → '+fk.target+' ('+fk.targetKeys.join(', ')+')')+'</span></div>').join('');
 }
 function renderInfo(c=active){
   if(!c||active!==c)return;
   $('objectInfoTab').setAttribute('aria-selected',String(c.infoTab==='object'));
   $('sessionInfoTab').setAttribute('aria-selected',String(c.infoTab==='session'));
   $('objectInfo').hidden=c.infoTab!=='object';$('sessionInfo').hidden=c.infoTab!=='session';
-  $('schemaSummary').textContent=c.schemas.length+' database · '+c.schemas.reduce((n,s)=>n+s.tables.length,0)+' bảng · '+c.schemas.reduce((n,s)=>n+(s.views||[]).length,0)+' view';
+  $('schemaSummary').textContent=c.schemas.length+' cơ sở dữ liệu · '+c.schemas.reduce((n,s)=>n+s.tables.length,0)+' bảng · '+c.schemas.reduce((n,s)=>n+(s.views||[]).length,0)+' khung nhìn';
   $('objectDetails').innerHTML=objectMarkup(c);
-  const fields=[['Kết nối',profile(c.id)?.name||c.id],['Catalog',c.path],['Database hiện tại',tab(c).db],['Trạng thái',c.busy?'Đang thực thi':c.online===true?'Đã kết nối':c.online===false?'Lỗi kết nối':'Đang kết nối'],['Engine','VDB 0.1.0 · V++']];
+  const fields=[['Kết nối',profile(c.id)?.name||c.id],[c.remote?'VDBC URL':'Tệp CSDL',c.path],['Cơ sở dữ liệu hiện tại',tab(c).db],['Trạng thái',c.busy?'Đang thực thi':c.online===true?'Đã kết nối':c.online===false?'Lỗi kết nối':'Đang kết nối'],['Bộ máy','VDB 0.1.0 · V++']];
   $('sessionInfo').innerHTML='<dl>'+fields.map(([name,value])=>'<dt>'+name+'</dt><dd>'+escapeHtml(value)+'</dd>').join('')+'</dl>';
 }
 $('objectInfoTab').onclick=()=>{if(active){active.infoTab='object';renderInfo();}};
 $('sessionInfoTab').onclick=()=>{if(active){active.infoTab='session';renderInfo();}};
 function renderTree(){
   const c=active,q=c.search.toLowerCase(),root=$('tree');root.replaceChildren();
-  if(c.schemaError){const warning=document.createElement('p');warning.className='empty danger-text';warning.textContent='Metadata có thể đã cũ. Hãy Refresh.';root.append(warning);}
+  if(c.schemaError){const warning=document.createElement('p');warning.className='empty danger-text';warning.textContent='Siêu dữ liệu có thể đã cũ. Hãy làm mới.';root.append(warning);}
   for(const s of c.schemas){
     const matches=s.tables.filter(n=>!q||s.name.toLowerCase().includes(q)||n.toLowerCase().includes(q)||columnsFor(c,s.name,n).some(col=>col.name.toLowerCase().includes(q))||indexesFor(c,s.name,n).some(ix=>ix.name.toLowerCase().includes(q))||foreignKeysFor(c,s.name,n).some(fk=>fk.name.toLowerCase().includes(q)));
     const viewMatches=(s.views||[]).filter(n=>!q||s.name.toLowerCase().includes(q)||n.toLowerCase().includes(q)||columnsFor(c,s.name,n).some(col=>col.name.toLowerCase().includes(q)));
     if(q&&!s.name.toLowerCase().includes(q)&&!matches.length&&!viewMatches.length)continue;
     const open=c.expanded.has(s.name)||!!q;
-    const b=document.createElement('button');b.className=(tab().db===s.name?'default-schema ':'')+((c.selectedObject?.db===s.name&&!c.selectedObject.name)||(!c.selectedObject&&tab().db===s.name)?'selected':'');b.innerHTML=icon(open?'down':'right','chev')+icon('db','db-icon')+'<span class="node-name">'+escapeHtml(s.name)+'</span>';b.title='Chọn '+s.name;b.setAttribute('aria-expanded',String(open));
+    const b=document.createElement('button');b.className=(tab().db===s.name?'default-schema ':'')+((c.selectedObject?.db===s.name&&!c.selectedObject.name)||(!c.selectedObject&&tab().db===s.name)?'selected':'');b.innerHTML=icon(open?'down':'right','chev')+icon('db','db-icon')+'<span class="node-name">'+escapeHtml(s.name)+'</span>';b.dataset.tooltip='Chọn '+s.name+' và hiện hoặc ẩn các đối tượng';b.setAttribute('aria-expanded',String(open));
     b.onclick=()=>{const wasOpen=c.expanded.has(s.name);if(tab().db!==s.name){tab().page=null;tab().source=null;}tab().db=s.name;c.selectedObject={db:s.name,name:null,column:null};if(wasOpen)c.expanded.delete(s.name);else c.expanded.add(s.name);renderDatabase();renderTree();updateActions();persist();};
     b.oncontextmenu=e=>openSchemaMenu(e,c,s.name);root.append(b);
     if(open){
-      const folder=document.createElement('div');folder.className='folder';folder.innerHTML=icon('folder')+'Tables ('+matches.length+')';root.append(folder);
+      const folder=document.createElement('div');folder.className='folder';folder.innerHTML=icon('folder')+'Bảng ('+matches.length+')';root.append(folder);
       for(const name of matches){
         const key=tableKey(s.name,name),columns=columnsFor(c,s.name,name),indexes=indexesFor(c,s.name,name),foreignKeys=foreignKeysFor(c,s.name,name);
         const expanded=c.expandedTables.has(key)||Boolean(q&&(columns.some(col=>col.name.toLowerCase().includes(q))||indexes.some(ix=>ix.name.toLowerCase().includes(q))||foreignKeys.some(fk=>fk.name.toLowerCase().includes(q))));
         const entry=document.createElement('div');entry.className='table-entry';
-        const toggle=document.createElement('button');toggle.className='expand-table';toggle.innerHTML=icon(expanded?'down':'right','chev');toggle.title='Hiện/ẩn cột '+name;toggle.setAttribute('aria-expanded',String(expanded));
+        const toggle=document.createElement('button');toggle.className='expand-table';toggle.innerHTML=icon(expanded?'down':'right','chev');toggle.dataset.tooltip='Hiện hoặc ẩn cột, chỉ mục và khóa ngoại của '+name;toggle.setAttribute('aria-label',toggle.dataset.tooltip);toggle.setAttribute('aria-expanded',String(expanded));
         toggle.onclick=()=>{if(c.expandedTables.has(key))c.expandedTables.delete(key);else c.expandedTables.add(key);selectObject(c,s.name,name);};
-        const row=document.createElement('button');row.className='table-row'+(c.selectedObject?.db===s.name&&c.selectedObject?.name===name&&!c.selectedObject.column?' selected':'');row.innerHTML=icon('table','table-icon')+'<span class="node-name">'+escapeHtml(name)+'</span>';row.title='Chọn bảng · nhấp đúp để xem dữ liệu';
+        const row=document.createElement('button');row.className='table-row'+(c.selectedObject?.db===s.name&&c.selectedObject?.name===name&&!c.selectedObject.column?' selected':'');row.innerHTML=icon('table','table-icon')+'<span class="node-name">'+escapeHtml(name)+'</span>';row.dataset.tooltip='Chọn bảng · nhấp đúp để xem dữ liệu';
         row.onclick=()=>{c.selectedObject={db:s.name,name,column:null};renderInfo(c);root.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));row.classList.add('selected');};
         row.ondblclick=()=>runObjectQuery(c,s.name,name,false);
         row.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runObjectQuery(c,s.name,name,false);}};
         row.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name);entry.append(toggle,row);root.append(entry);
         if(expanded){
-          const group=document.createElement('div');group.className='folder column-group';group.textContent='Columns ('+columns.length+')';root.append(group);
+          const group=document.createElement('div');group.className='folder column-group';group.textContent='Cột ('+columns.length+')';root.append(group);
           for(const col of columns){
             const colRow=document.createElement('button');colRow.className='column-row'+(c.selectedObject?.db===s.name&&c.selectedObject?.name===name&&c.selectedObject?.column===col.name?' selected':'');
             const flags=columnFlags(col);if(foreignKeys.some(fk=>fk.keys.includes(col.name)))flags.push('FK');
             colRow.innerHTML='<span class="node-name">'+escapeHtml(col.name)+'</span>'+flags.map(flag=>'<span class="constraint">'+flag+'</span>').join('');
-            colRow.title=col.name+' · '+columnType(col)+' · '+columnFlags(col).join(', ');
+            colRow.dataset.tooltip=col.name+' · '+columnType(col)+' · '+columnFlags(col).join(', ');
             colRow.onclick=()=>selectObject(c,s.name,name,col.name);colRow.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name,col.name);root.append(colRow);
           }
-          const indexGroup=document.createElement('div');indexGroup.className='folder column-group';indexGroup.textContent='Indexes ('+indexes.length+')';root.append(indexGroup);
-          for(const ix of indexes){const item=document.createElement('button');item.className='column-row';item.textContent=ix.name+(ix.unique?' · UNIQUE':'')+' ('+ix.keys.join(', ')+')';item.title=ix.entries+' khóa · '+ix.cardinality+' phân biệt · cao '+ix.height;item.onclick=()=>showInspector(c,s.name,name);item.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name);root.append(item);}
-          const fkGroup=document.createElement('div');fkGroup.className='folder column-group';fkGroup.textContent='Foreign Keys ('+foreignKeys.length+')';root.append(fkGroup);
-          for(const fk of foreignKeys){const item=document.createElement('button');item.className='column-row';item.textContent=fk.name;item.title=fk.keys.join(', ')+' → '+fk.target+' ('+fk.targetKeys.join(', ')+')';item.onclick=()=>showInspector(c,s.name,name);item.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name);root.append(item);}
+          const indexGroup=document.createElement('div');indexGroup.className='folder column-group';indexGroup.textContent='Chỉ mục ('+indexes.length+')';root.append(indexGroup);
+          for(const ix of indexes){const item=document.createElement('button');item.className='column-row';item.textContent=ix.name+(ix.unique?' · UNIQUE':'')+' ('+ix.keys.join(', ')+')';item.dataset.tooltip=ix.entries+' khóa · '+ix.cardinality+' phân biệt · cao '+ix.height;item.onclick=()=>showInspector(c,s.name,name);item.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name);root.append(item);}
+          const fkGroup=document.createElement('div');fkGroup.className='folder column-group';fkGroup.textContent='Khóa ngoại ('+foreignKeys.length+')';root.append(fkGroup);
+          for(const fk of foreignKeys){const item=document.createElement('button');item.className='column-row';item.textContent=fk.name;item.dataset.tooltip=fk.keys.join(', ')+' → '+fk.target+' ('+fk.targetKeys.join(', ')+')';item.onclick=()=>showInspector(c,s.name,name);item.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name);root.append(item);}
         }
       }
       if(!matches.length){const empty=document.createElement('div');empty.className='empty';empty.style.paddingLeft='36px';empty.textContent='Chưa có bảng';root.append(empty);}
-      const viewFolder=document.createElement('div');viewFolder.className='folder';viewFolder.innerHTML=icon('folder')+'Views ('+viewMatches.length+')';root.append(viewFolder);
+      const viewFolder=document.createElement('div');viewFolder.className='folder';viewFolder.innerHTML=icon('folder')+'Khung nhìn ('+viewMatches.length+')';root.append(viewFolder);
       for(const name of viewMatches){
         const row=document.createElement('button');row.className='table-row'+(c.selectedObject?.db===s.name&&c.selectedObject?.name===name?' selected':'');
-        row.innerHTML=icon('table','table-icon')+'<span class="node-name">'+escapeHtml(name)+'</span>';row.title='View · chỉ đọc · nhấp đúp để xem dữ liệu';
+        row.innerHTML=icon('table','table-icon')+'<span class="node-name">'+escapeHtml(name)+'</span>';row.dataset.tooltip='Khung nhìn · chỉ đọc · nhấp đúp để xem dữ liệu';
         row.onclick=()=>selectObject(c,s.name,name);row.ondblclick=()=>runObjectQuery(c,s.name,name,false);
         row.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runObjectQuery(c,s.name,name,false);}};
         row.oncontextmenu=e=>openSchemaMenu(e,c,s.name,name);root.append(row);
       }
     }
   }
-  if(!root.childElementCount){const p=document.createElement('div');p.className='empty';p.textContent='Không có schema';root.append(p);}
+  if(!root.childElementCount){const p=document.createElement('div');p.className='empty';p.textContent='Không có lược đồ';root.append(p);}
   renderInfo(c);
 }
 const syntax=/--[^\n]*|'(?:''|[^'])*'|\b(?:SELECT|DISTINCT|FROM|WHERE|AND|OR|IS|NOT|IN|BETWEEN|LIKE|NULL|TRUE|FALSE|JOIN|INNER|LEFT|OUTER|ON|AS|GROUP|HAVING|ORDER|BY|ASC|DESC|LIMIT|OFFSET|COUNT|SUM|AVG|MIN|MAX|CREATE|DATABASE|TABLE|PRIMARY|KEY|UNIQUE|INT|INTEGER|REAL|TEXT|VARCHAR|BOOLEAN|INSERT|INTO|VALUES|UPDATE|SET|DELETE|DROP|SHOW|DATABASES|TABLES|DESCRIBE|USE|BEGIN|TRANSACTION|COMMIT|ROLLBACK|EXPLAIN|ALTER|ADD|COLUMN|RENAME|TO|INDEX|INDEXES|FOREIGN|KEYS|REFERENCES|CONSTRAINT|VIEW|VIEWS|STATISTICS|ANALYZE)\b|\b\d+(?:\.\d+)?\b/gi;
@@ -733,18 +917,18 @@ function visibleRows(result){
 function renderResults(){
   updateActions();
   const t=tab(),r=t.results[t.selected];$('resultTabs').replaceChildren();$('resultCount').textContent='';$('resultSearch').disabled=!r?.columns;
-  t.results.forEach((res,i)=>{const b=document.createElement('button');b.className=i===t.selected?'active':'';b.textContent='Kết quả '+(i+1)+(res.columns?' · '+res.rows.length+' hàng':' · OK');b.onclick=()=>{t.selected=i;t.gridSelection=null;t.filter='';$('resultSearch').value='';renderResults();};$('resultTabs').append(b);});
+  t.results.forEach((res,i)=>{const b=document.createElement('button');b.className=i===t.selected?'active':'';b.textContent='Kết quả '+(i+1)+(res.columns?' · '+res.rows.length+' hàng':' · Thành công');b.onclick=()=>{t.selected=i;t.gridSelection=null;t.filter='';$('resultSearch').value='';renderResults();};$('resultTabs').append(b);});
   updateGridTools();
   if(t.error){emptyState('SQL thực thi thất bại',t.error,true);return;}
-  if(!r){emptyState(t.ran?'Không có kết quả':'Chưa có kết quả truy vấn',t.ran?'Batch đã thực thi.':'Chạy SQL hoặc nhấp đúp vào một bảng trong Schemas.');return;}
-  if(!r.columns){emptyState('Query OK',r.affected_rows+' hàng bị ảnh hưởng');return;}
+  if(!r){emptyState(t.ran?'Không có kết quả':'Chưa có kết quả truy vấn',t.ran?'Lô câu lệnh đã thực thi.':'Chạy SQL hoặc nhấp đúp vào một bảng trong lược đồ.');return;}
+  if(!r.columns){emptyState('Truy vấn thành công',r.affected_rows+' hàng bị ảnh hưởng');return;}
   if(!selectedCell())t.gridSelection=null;
   const rows=visibleRows(r);$('resultCount').textContent=rows.length+' / '+r.rows.length+' hàng';
   const table=document.createElement('table');table.className='grid';const head=table.createTHead().insertRow();
   const index=document.createElement('th');index.className='row-index';index.textContent='#';head.append(index);
   r.columns.forEach((name,i)=>{
     const th=document.createElement('th'),b=document.createElement('button'),handle=document.createElement('span');
-    b.className='sort-column';b.textContent=name+(r.sort?.column===i?(r.sort.direction===1?' ▲':' ▼'):'');b.title='Sắp xếp cột';b.onclick=()=>{r.sort={column:i,direction:r.sort?.column===i?-r.sort.direction:1};renderResults();};
+    b.className='sort-column';b.textContent=name+(r.sort?.column===i?(r.sort.direction===1?' ▲':' ▼'):'');b.dataset.tooltip='Sắp xếp cột';b.onclick=()=>{r.sort={column:i,direction:r.sort?.column===i?-r.sort.direction:1};renderResults();};
     handle.className='resize-column';handle.title='Kéo đổi chiều rộng cột';handle.onpointerdown=e=>{e.preventDefault();handle.setPointerCapture(e.pointerId);const start=e.clientX,width=th.offsetWidth;handle.onpointermove=m=>{const size=Math.max(65,Math.min(900,width+m.clientX-start));(r.widths??={})[i]=size;th.style.minWidth=size+'px';th.style.maxWidth=size+'px';};handle.onpointerup=handle.onpointercancel=()=>{handle.onpointermove=null;};};
     if(r.widths?.[i])th.style.minWidth=th.style.maxWidth=r.widths[i]+'px';th.append(b,handle);head.append(th);
   });
@@ -821,8 +1005,8 @@ async function execute(selection=false){
   t.page=page;
   if(!sql.trim()){setStatus(c,selection?'Hãy chọn một đoạn SQL':'SQL trống');return;}
   setBusy(c,true);setStatus(c,'Đang thực thi…');const start=performance.now();t.error='';t.results=[];t.source=null;t.gridSelection=null;t.ran=true;t.filter='';if(tab()===t){$('resultSearch').value='';renderResults();}
-  try{const response=await api('/api/query',{catalog:c.path,sql,database:db});t.results=response.results;for(const other of c.tabs)other.source=null;t.selected=Math.max(0,t.results.findIndex(r=>r.columns));log(c,sql,true,'OK · '+t.results.length+' câu lệnh',Math.round(performance.now()-start),db,response);
-    try{await refresh(c);const currentPage=page&&t.page===page&&t.sql===sql&&t.db===db?page:null;if(currentPage)currentPage.result=t.results[0];t.source=gridSource(c,db,sql,t.results,currentPage);setStatus(c,'Thực thi thành công',true);}catch(e){setStatus(c,'SQL thành công · lỗi cập nhật schemas');log(c,'SHOW DATABASES / TABLES',false,e.message,0);}
+  try{const response=await api('/api/query',queryBody(c,sql,db));t.results=response.results;for(const other of c.tabs)other.source=null;t.selected=Math.max(0,t.results.findIndex(r=>r.columns));log(c,sql,true,'Thành công · '+t.results.length+' câu lệnh',Math.round(performance.now()-start),db,response);
+    try{await refresh(c);const currentPage=page&&t.page===page&&t.sql===sql&&t.db===db?page:null;if(currentPage)currentPage.result=t.results[0];t.source=gridSource(c,db,sql,t.results,currentPage);setStatus(c,'Thực thi thành công',true);}catch(e){setStatus(c,'SQL thành công · lỗi cập nhật lược đồ');log(c,'SHOW DATABASES / TABLES',false,e.message,0);}
   }catch(e){t.error=e.message;log(c,sql,false,e.message,Math.round(performance.now()-start),db);setStatus(c,'SQL thực thi thất bại');}
   finally{setBusy(c,false);if(tab()===t)renderResults();updateActions();}
 }
@@ -833,9 +1017,9 @@ function download(name,text,mime,key){
   const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
 }
 function csvCell(v){if(v===null)return '';let s=String(v);if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
-$('newTab').onclick=()=>addTab();$('run').onclick=()=>execute(false);$('runSelection').onclick=()=>execute(true);$('refresh').onclick=$('refreshSide').onclick=()=>refreshAction();
+$('run').onclick=()=>execute(false);$('runSelection').onclick=()=>execute(true);$('refresh').onclick=$('refreshSide').onclick=()=>refreshAction();
 $('database').onchange=()=>selectDatabase($('database').value);$('schemaSearch').oninput=()=>{active.search=$('schemaSearch').value;renderTree();};$('resultSearch').oninput=()=>{tab().filter=$('resultSearch').value;renderResults();};
-$('clearLog').onclick=()=>{const c=active;if(c.outputMode==='history')confirmAction('Xóa History','Xóa lịch sử truy vấn của kết nối này?',()=>{c.history=[];persist(true);renderLogs();});else{c.logs=[];renderLogs();}};
+$('clearLog').onclick=()=>{const c=active;if(c.outputMode==='history')confirmAction('Xóa lịch sử','Xóa lịch sử truy vấn của kết nối này?',()=>{c.history=[];persist(true);renderLogs();});else{c.logs=[];renderLogs();}};
 for(const [id,key] of [['outputMode','outputMode'],['outputFilter','outputFilter'],['outputDate','outputDate']])$(id).onchange=()=>{active[key]=$(id).value;renderLogs();};
 $('exportLog').onclick=()=>{if(pendingOpen||pendingSave)return;const rows=outputRows(active);pendingSave={};updateActions();if(download('vdb-output.csv','\ufeff'+[['Date','Database','SQL','Status','Message','HTTP milliseconds','Engine milliseconds','Serialization milliseconds','Response read milliseconds'],...rows.map(l=>[new Date(l.timestamp).toISOString(),l.db,l.sql,l.ok?'OK':'Error',l.message,l.ms,timingValue(l.executionMs),timingValue(l.serializationMs),timingValue(l.fetchMs)])].map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8'))window.vdbFileSaved(true);};
 let fileConnection=null;
@@ -940,7 +1124,7 @@ function draftView(c,db){
   const source=selected?.db===db&&hasRelation(c,db,selected.name)?selected.name:schema.tables[0]||schema.views?.[0]||'TABLE_NAME';
   let name='NEW_VIEW',suffix=1;
   while(hasRelation(c,db,name))name='NEW_VIEW_'+suffix++;
-  addTab('CREATE VIEW '+name+' AS SELECT * FROM '+source+';','Create view',db,'');
+  addTab('CREATE VIEW '+name+' AS SELECT * FROM '+source+';','Tạo khung nhìn',db,'');
 }
 const pageSize=100;
 function browseSql(page){return 'SELECT * FROM '+page.name+(page.pk?' ORDER BY '+page.pk:'')+' LIMIT '+pageSize+(page.offset?' OFFSET '+page.offset:'')+';';}
@@ -971,7 +1155,7 @@ function movePage(direction){
 $('pagePrev').onclick=()=>movePage(-1);$('pageNext').onclick=()=>movePage(1);
 function runObjectQuery(c,db,name,describe){
   if(active!==c||!schemaReady(c)||!hasRelation(c,db,name)||!validIdentifier(name))return;
-  if(describe)addTab('DESCRIBE '+name+';',name+' · schema',db);
+  if(describe)addTab('DESCRIBE '+name+';',name+' · cấu trúc',db);
   else{
     const primary=columnsFor(c,db,name).filter(col=>col.primary);
     const pk=primary.length===1&&hasTable(c,db,name)?primary[0].name:null;
@@ -996,25 +1180,25 @@ function openSchemaMenu(event,c,db,name=null,column=null){
     button.onclick=()=>{closeSchemaMenu();if(active===c)action();};menu.append(button);
   };
   if(name&&hasView(c,db,name)){
-    add('Select Rows · LIMIT 100',()=>runObjectQuery(c,db,name,false),!schemaReady(c));
+    add('Xem dữ liệu · LIMIT 100',()=>runObjectQuery(c,db,name,false),!schemaReady(c));
     add('DESCRIBE',()=>runObjectQuery(c,db,name,true),!schemaReady(c));
-    add('Copy Name',()=>copyObjectName(name));
-    add('DROP VIEW · SQL…',()=>addTab('DROP VIEW '+name+';','Drop '+name,db,''),!schemaReady(c),true);
-  }else if(column){add('Copy Name' ,()=>copyObjectName(column));add('Table Inspector',()=>showInspector(c,db,name),c.busy);}
+    add('Sao chép tên',()=>copyObjectName(name));
+    add('DROP VIEW · SQL…',()=>addTab('DROP VIEW '+name+';','Xóa '+name,db,''),!schemaReady(c),true);
+  }else if(column){add('Sao chép tên' ,()=>copyObjectName(column));add('Cấu trúc bảng',()=>showInspector(c,db,name),c.busy);}
   else if(name){
-    add('Select Rows · LIMIT 100',()=>runObjectQuery(c,db,name,false),!schemaReady(c));
-    add('Table Inspector',()=>showInspector(c,db,name),c.busy);
+    add('Xem dữ liệu · LIMIT 100',()=>runObjectQuery(c,db,name,false),!schemaReady(c));
+    add('Cấu trúc bảng',()=>showInspector(c,db,name),c.busy);
     add('DESCRIBE',()=>runObjectQuery(c,db,name,true),!schemaReady(c));
-    add('Thay đổi bảng / index…',()=>showSchemaChange(c,db,name),!schemaReady(c));
-    add('Copy Name',()=>copyObjectName(name));
+    add('Thay đổi bảng / chỉ mục…',()=>showSchemaChange(c,db,name),!schemaReady(c));
+    add('Sao chép tên',()=>copyObjectName(name));
     add('DROP TABLE…',()=>showDrop(c,db,name),!schemaReady(c),true);
   }else{
-    add('Set Default Schema',()=>selectDatabase(db));
-    add('Create Table…',()=>showTableDesigner(c,db),!schemaReady(c));
-    add('Create View…',()=>draftView(c,db),!schemaReady(c));
-    add('Copy Name',()=>copyObjectName(db));
+    add('Đặt CSDL mặc định',()=>selectDatabase(db));
+    add('Tạo bảng…',()=>showTableDesigner(c,db),!schemaReady(c));
+    add('Tạo khung nhìn…',()=>draftView(c,db),!schemaReady(c));
+    add('Sao chép tên',()=>copyObjectName(db));
   }
-  add('Refresh',()=>refreshAction(c),c.busy);
+  add('Làm mới',()=>refreshAction(c),c.busy);
   menu.hidden=false;menu.style.left=Math.max(6,Math.min(event.clientX,window.innerWidth-menu.offsetWidth-6))+'px';menu.style.top=Math.max(6,Math.min(event.clientY,window.innerHeight-menu.offsetHeight-6))+'px';
   menu.querySelector('button:not(:disabled)')?.focus();
 }
@@ -1033,12 +1217,12 @@ let inspectorTarget=null;
 function showInspector(c,db,name){
   if(active!==c||c.busy||!hasTable(c,db,name))return;
   inspectorTarget={c,db,name};const columns=columnsFor(c,db,name);
-  $('inspectorTitle').textContent='Table Inspector · '+name;
+  $('inspectorTitle').textContent='Cấu trúc bảng · '+name;
   $('inspectorDescribe').disabled=!schemaReady(c);
-  $('inspectorSummary').textContent=db+'.'+name+' · '+columns.length+' cột'+(c.schemaError?' · Metadata có thể đã cũ':'');
+  $('inspectorSummary').textContent=db+'.'+name+' · '+columns.length+' cột'+(c.schemaError?' · Siêu dữ liệu có thể đã cũ':'');
   $('inspectorColumns').innerHTML='<table class="grid"><thead><tr><th>Cột</th><th>Kiểu</th><th>Ràng buộc</th></tr></thead><tbody>'+columns.map(col=>'<tr><td>'+escapeHtml(col.name)+'</td><td>'+escapeHtml(columnType(col))+'</td><td>'+escapeHtml(columnFlags(col).join(', ')||'—')+'</td></tr>').join('')+'</tbody></table>';
   const indexes=indexesFor(c,db,name);
-  $('inspectorIndexes').innerHTML='<table class="grid"><thead><tr><th>Index</th><th>Cột</th><th>Entries</th><th>Cardinality</th><th>Height</th><th>Unique</th></tr></thead><tbody>'+indexes.map(ix=>'<tr><td>'+escapeHtml(ix.name)+'</td><td>'+escapeHtml(ix.keys.join(', '))+'</td><td>'+ix.entries+'</td><td>'+ix.cardinality+'</td><td>'+ix.height+'</td><td>'+(ix.unique?'Có':'—')+'</td></tr>').join('')+'</tbody></table>';
+  $('inspectorIndexes').innerHTML='<table class="grid"><thead><tr><th>Chỉ mục</th><th>Cột</th><th>Số khóa</th><th>Số giá trị phân biệt</th><th>Chiều cao</th><th>Duy nhất</th></tr></thead><tbody>'+indexes.map(ix=>'<tr><td>'+escapeHtml(ix.name)+'</td><td>'+escapeHtml(ix.keys.join(', '))+'</td><td>'+ix.entries+'</td><td>'+ix.cardinality+'</td><td>'+ix.height+'</td><td>'+(ix.unique?'Có':'—')+'</td></tr>').join('')+'</tbody></table>';
   const foreignKeys=foreignKeysFor(c,db,name);
   $('inspectorForeignKeys').innerHTML='<table class="grid"><thead><tr><th>Khóa ngoại</th><th>Cột</th><th>Bảng đích</th><th>Cột đích</th></tr></thead><tbody>'+foreignKeys.map(fk=>'<tr><td>'+escapeHtml(fk.name)+'</td><td>'+escapeHtml(fk.keys.join(', '))+'</td><td>'+escapeHtml(fk.target)+'</td><td>'+escapeHtml(fk.targetKeys.join(', '))+'</td></tr>').join('')+'</tbody></table>';
   $('inspectorChange').disabled=!schemaReady(c);
@@ -1050,7 +1234,7 @@ function statisticsMarkup(result,columns){
   if(JSON.stringify(result?.columns)!==JSON.stringify(expected)||!Array.isArray(result.rows)||!result.rows.length||result.rows.length!==columns.length)throw new Error('Kết quả thống kê không hợp lệ.');
   const rows=result.rows;
   if(rows.some((r,i)=>!Array.isArray(r)||r.length!==expected.length||r[0]!==columns[i].name||r.slice(1,6).some(v=>!Number.isSafeInteger(v)||v<0)||r[1]!==rows[0][1]||r[2]!==rows[0][2]||r[3]+r[4]!==r[1]||r[5]>r[4]))throw new Error('Dữ liệu thống kê không hợp lệ.');
-  return '<p>'+rows[0][1]+' hàng · '+rows[0][2]+' byte JSON của bản ghi bảng (gồm schema, index và dữ liệu).</p><table class="grid"><thead><tr>'+['Cột','NULL','Khác NULL','Phân biệt','Min','Max'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[r[0],...r.slice(3)].map(v=>'<td>'+escapeHtml(valueText(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  return '<p>'+rows[0][1]+' hàng · '+rows[0][2]+' byte JSON của bản ghi bảng (gồm lược đồ, chỉ mục và dữ liệu).</p><table class="grid"><thead><tr>'+['Cột','NULL','Khác NULL','Phân biệt','Nhỏ nhất','Lớn nhất'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[r[0],...r.slice(3)].map(v=>'<td>'+escapeHtml(valueText(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 $('inspectorStats').onclick=async()=>{
   const target=inspectorTarget;if(!target||active!==target.c||!schemaReady(target.c)||!hasTable(target.c,target.db,target.name))return;
@@ -1064,7 +1248,7 @@ $('inspectorStats').onclick=async()=>{
 $('inspectorChange').onclick=()=>{if(inspectorTarget){const {c,db,name}=inspectorTarget;$('inspectorDialog').close();showSchemaChange(c,db,name);}};
 let schemaChangeTarget=null;
 function schemaChangeSql(c,db,table,op,old,name,type,limit,keys,target='',targetKeys=''){
-  if(!schemaReady(c)||!hasTable(c,db,table)||!validIdentifier(table))throw new Error('Metadata bảng không sẵn sàng.');
+  if(!schemaReady(c)||!hasTable(c,db,table)||!validIdentifier(table))throw new Error('Siêu dữ liệu bảng không sẵn sàng.');
   const columns=columnsFor(c,db,table),indexes=indexesFor(c,db,table),prefix='ALTER TABLE '+table+' ';
   if(['add','renameColumn','renameTable','createIndex','createUniqueIndex','createForeignKey'].includes(op)&&!validIdentifier(name))throw new Error('Tên mới không hợp lệ.');
   if(['dropColumn','renameColumn'].includes(op)&&!columns.some(col=>col.name===old))throw new Error('Cột không tồn tại.');
@@ -1079,12 +1263,12 @@ function schemaChangeSql(c,db,table,op,old,name,type,limit,keys,target='',target
     return prefix+'RENAME TO '+name+';';
   }
   if(op==='dropColumn'){
-    if(columns.length===1||indexes.some(ix=>ix.keys.includes(old)))throw new Error('Không thể xóa cột cuối hoặc cột thuộc index.');
+    if(columns.length===1||indexes.some(ix=>ix.keys.includes(old)))throw new Error('Không thể xóa cột cuối hoặc cột thuộc chỉ mục.');
     if(foreignKeysFor(c,db,table).some(fk=>fk.keys.includes(old))||schemaFor(c,db).tables.some(child=>foreignKeysFor(c,db,child).some(fk=>fk.target===table&&fk.targetKeys.includes(old))))throw new Error('Cột thuộc khóa ngoại. Hãy xóa khóa ngoại trước.');
     return prefix+'DROP COLUMN '+old+';';
   }
   if(op==='createIndex'||op==='createUniqueIndex'){
-    if(indexes.some(ix=>ix.name===name.toUpperCase()))throw new Error('Index đã tồn tại.');
+    if(indexes.some(ix=>ix.name===name.toUpperCase()))throw new Error('Chỉ mục đã tồn tại.');
     const names=keys.split(',').map(k=>k.trim().toUpperCase());
     if(new Set(names).size!==names.length||names.some(k=>!columns.some(col=>col.name===k&&['INT','INTEGER','TEXT','VARCHAR'].includes(col.type))))throw new Error('Chọn các cột khác nhau có kiểu INT, INTEGER, TEXT hoặc VARCHAR.');
     return (op==='createUniqueIndex'?'CREATE UNIQUE INDEX ':'CREATE INDEX ')+name+' ON '+table+' ('+names.join(', ')+');';
@@ -1138,14 +1322,14 @@ $('schemaChangeForm').onsubmit=e=>{
   e.preventDefault();if(!schemaChangeTarget||!$('schemaChangeDialog').open)return;
   const {c,db,name}=schemaChangeTarget;if(active!==c)return;
   const sql=previewSchemaChange();if(!sql)return;
-  $('schemaChangeDialog').close();schemaChangeTarget=null;addTab(sql,'Alter '+name,db,'');
+  $('schemaChangeDialog').close();schemaChangeTarget=null;addTab(sql,'Sửa cấu trúc '+name,db,'');
 };
 $('closeInspector').onclick=()=>$('inspectorDialog').close();
 $('inspectorDescribe').onclick=()=>{$('inspectorDialog').close();if(inspectorTarget){const {c,db,name}=inspectorTarget;runObjectQuery(c,db,name,true);}};
 let dropTarget=null;
 function showDrop(c,db,name){
   if(active!==c||!schemaReady(c)||!hasTable(c,db,name)||!validIdentifier(name))return;
-  dropTarget={c,db,name};$('dropMessage').textContent='DROP TABLE '+db+'.'+name+' sẽ xóa bảng và toàn bộ dữ liệu của bảng khỏi catalog '+c.path+'.';
+  dropTarget={c,db,name};$('dropMessage').textContent='DROP TABLE '+db+'.'+name+' sẽ xóa bảng và toàn bộ dữ liệu của bảng khỏi tệp CSDL '+c.path+'.';
   $('dropName').value='';$('applyDrop').disabled=true;$('dropDialog').showModal();$('dropName').focus();
 }
 $('dropName').oninput=()=>{$('applyDrop').disabled=$('dropName').value!==dropTarget?.name;};
@@ -1154,7 +1338,7 @@ $('dropDialog').addEventListener('close',()=>{if(!$('dropDialog').open)dropTarge
 $('dropForm').onsubmit=e=>{
   e.preventDefault();if(!dropTarget||!$('dropDialog').open)return;const {c,db,name}=dropTarget;
   if(active!==c||!schemaReady(c)||!hasTable(c,db,name)||$('dropName').value!==name)return;
-  $('dropDialog').close();dropTarget=null;addTab('DROP TABLE '+name+';','Drop '+name,db);execute();
+  $('dropDialog').close();dropTarget=null;addTab('DROP TABLE '+name+';','Xóa '+name,db);execute();
 };
 function createTableSql(name,columns){
   if(!validIdentifier(name))throw new Error('Tên bảng không hợp lệ.');
@@ -1180,8 +1364,8 @@ function readDesigner(){
 function previewTable(){
   try{
     const db=$('tableDb').value,name=$('tableName').value.trim();
-    if(!schemaReady(designerConnection)||active!==designerConnection)throw new Error('Hãy cập nhật schemas trước khi tạo bảng.');
-    if(!schemaFor(designerConnection,db))throw new Error('Chọn database hợp lệ.');
+    if(!schemaReady(designerConnection)||active!==designerConnection)throw new Error('Hãy cập nhật lược đồ trước khi tạo bảng.');
+    if(!schemaFor(designerConnection,db))throw new Error('Chọn cơ sở dữ liệu hợp lệ.');
     if(hasRelation(designerConnection,db,name.toUpperCase()))throw new Error('Bảng đã tồn tại: '+name);
     const sql=createTableSql(name,readDesigner());$('tablePreview').value=sql;$('tableMessage').textContent='';
     $('applyTable').disabled=$('draftTable').disabled=false;return sql;
@@ -1189,7 +1373,7 @@ function previewTable(){
 }
 function addDesignerColumn(values={}){
   const row=$('designerColumns').insertRow();
-  row.innerHTML='<td><input data-field="name" aria-label="Tên cột" required></td><td><select data-field="type" aria-label="Kiểu dữ liệu">'+columnTypes.map(t=>'<option>'+t+'</option>').join('')+'</select></td><td><input data-field="limit" aria-label="Độ dài VARCHAR" type="number" min="1" max="2147483647" step="1"></td><td class="check-cell"><input data-field="primary" type="checkbox" aria-label="Primary key"></td><td class="check-cell"><input data-field="required" type="checkbox" aria-label="Not null"></td><td class="check-cell"><input data-field="unique" type="checkbox" aria-label="Unique"></td><td><button type="button" title="Xóa cột" aria-label="Xóa cột">'+icon('trash')+'</button></td>';
+  row.innerHTML='<td><input data-field="name" aria-label="Tên cột" required></td><td><select data-field="type" aria-label="Kiểu dữ liệu">'+columnTypes.map(t=>'<option>'+t+'</option>').join('')+'</select></td><td><input data-field="limit" aria-label="Độ dài VARCHAR" type="number" min="1" max="2147483647" step="1"></td><td class="check-cell"><input data-field="primary" type="checkbox" aria-label="Khóa chính"></td><td class="check-cell"><input data-field="required" type="checkbox" aria-label="Không cho phép NULL"></td><td class="check-cell"><input data-field="unique" type="checkbox" aria-label="Giá trị duy nhất"></td><td><button type="button" data-tooltip="Xóa cột khỏi thiết kế bảng" aria-label="Xóa cột">'+icon('trash')+'</button></td>';
   const field=key=>row.querySelector('[data-field="'+key+'"]');
   field('name').value=values.name||'';field('type').value=values.type||'INT';field('limit').value=values.limit||100;
   for(const key of ['primary','required','unique'])field(key).checked=Boolean(values[key]);
@@ -1249,7 +1433,7 @@ function relationModel(c,db){
   return {nodes,edges};
 }
 function modelMarkup(model){
-  if(!model.nodes.length)return '<p style="padding:16px">Database chưa có bảng.</p>';
+  if(!model.nodes.length)return '<p style="padding:16px">Cơ sở dữ liệu chưa có bảng.</p>';
   const x=20,width=380,positions=new Map();let y=20;
   const cards=model.nodes.map(node=>{
     const height=38+node.columns.length*24;positions.set(node.name,{y,height,columns:node.columns});
@@ -1268,7 +1452,7 @@ function modelMarkup(model){
 }
 function renderModel(){
   if(!modelTarget)return;const db=$('modelDb').value,model=relationModel(modelTarget,db);
-  $('modelSummary').textContent=model.nodes.length+' bảng · '+model.edges.length+' khóa ngoại · Metadata tại lần refresh gần nhất';
+  $('modelSummary').textContent=model.nodes.length+' bảng · '+model.edges.length+' khóa ngoại · Siêu dữ liệu tại lần làm mới gần nhất';
   $('modelCanvas').innerHTML=modelMarkup(model);
   $('modelRelations').innerHTML='<table class="grid"><thead><tr><th>Khóa ngoại</th><th>Bảng con</th><th>Cột con</th><th>Bảng cha</th><th>Cột cha</th></tr></thead><tbody>'+model.edges.map(e=>'<tr>'+[e.name,e.source,e.keys.join(', '),e.target,e.targetKeys.join(', ')].map(v=>'<td>'+escapeHtml(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
@@ -1279,7 +1463,7 @@ function openModel(){
 $('toolModel').onclick=openModel;$('modelDb').onchange=renderModel;
 $('closeModel').onclick=()=>{$('modelDialog').close();modelTarget=null;updateActions();};
 $('modelDialog').addEventListener('close',()=>{modelTarget=null;updateActions();});
-function help(about=false){$('helpContent').textContent=about?'Vietnam Database · V++ SQL engine · Catalog cục bộ.':'SQL hỗ trợ: SHOW DATABASES, SHOW TABLES, SHOW VIEWS, DESCRIBE, CREATE DATABASE/TABLE/VIEW, DROP VIEW, SELECT, INSERT, UPDATE, DELETE, DROP TABLE/DATABASE, ALTER TABLE, CREATE/DROP/SHOW INDEX, SHOW STATISTICS, ANALYZE TABLE, EXPLAIN SELECT và BEGIN/COMMIT/ROLLBACK trong một batch. Truy vấn hỗ trợ DISTINCT, INNER/LEFT JOIN (ON bằng nhau), GROUP BY, COUNT/SUM/AVG/MIN/MAX, HAVING theo cột kết quả hoặc bí danh, ORDER BY, LIMIT/OFFSET. Điều kiện hỗ trợ AND/OR/NOT, IN, BETWEEN, LIKE và IS NULL.';$('helpDialog').showModal();}
+function help(about=false){$('helpContent').textContent=about?'Cơ sở dữ liệu Việt Nam · Bộ máy SQL V++ · Tệp CSDL cục bộ.':'SQL hỗ trợ: SHOW DATABASES, SHOW TABLES, SHOW VIEWS, DESCRIBE, CREATE DATABASE/TABLE/VIEW, DROP VIEW, SELECT, INSERT, UPDATE, DELETE, DROP TABLE/DATABASE, ALTER TABLE, CREATE/DROP/SHOW INDEX, SHOW STATISTICS, ANALYZE TABLE, EXPLAIN SELECT và BEGIN/COMMIT/ROLLBACK trong một lô câu lệnh. Truy vấn hỗ trợ DISTINCT, INNER/LEFT JOIN (ON bằng nhau), GROUP BY, COUNT/SUM/AVG/MIN/MAX, HAVING theo cột kết quả hoặc bí danh, ORDER BY, LIMIT/OFFSET. Điều kiện hỗ trợ AND/OR/NOT, IN, BETWEEN, LIKE và IS NULL.';$('helpDialog').showModal();}
 $('closeHelp').onclick=()=>$('helpDialog').close();
 const actions=[
   ['home',()=>showHome(),()=>initialized],
@@ -1307,12 +1491,12 @@ const actions=[
   ['about',()=>help(true),()=>true],
   ['structure',showStructure,()=>!!active&&!active.busy&&active.schemas.some(s=>s.tables.length)],
   ['preferences',()=>{$('preferencesDialog').showModal();},()=>initialized],
-  ['import',openImport,()=>schemaReady(active)&&!pendingOpen&&!pendingSave&&active.schemas.some(s=>s.tables.length)],
+  ['import',openImport,()=>!active?.remote&&schemaReady(active)&&!pendingOpen&&!pendingSave&&active.schemas.some(s=>s.tables.length)],
 ];
 // Bits 26–29 are reserved for native panel visibility.
 actions[30]=['undo',()=>editorHistory(),()=>!!tab()?.undo.length];
 actions[31]=['redo',()=>editorHistory(true),()=>!!tab()?.redo.length];
-const buttons={toolHome:'home',toolConnect:'connect',newTab:'new',openFile:'open',saveFile:'save',run:'run',runSelection:'selection',runCurrent:'current',refresh:'refresh',refreshSide:'refresh',createDb:'database',createTable:'table',toolDb:'database',toolTable:'table',toolSearch:'search',toolStructure:'structure',toolPreferences:'preferences',toolExport:'export',exportCsv:'export',toggleNav:'nav',toggleInfo:'info',toggleRight:'right',toggleOutput:'output',resetLayout:'reset',editorRun:'run',editorCurrent:'current',editorFind:'find'};
+const buttons={openFile:'open',saveFile:'save',run:'run',runSelection:'selection',runCurrent:'current',refresh:'refresh',refreshSide:'refresh',createDb:'database',createTable:'table',toolDb:'database',toolTable:'table',toolSearch:'search',toolStructure:'structure',toolPreferences:'preferences',exportCsv:'export',toggleNav:'nav',toggleInfo:'info',toggleRight:'right',toggleOutput:'output',editorFind:'find'};
 function enabled(action){return !quitting&&!document.querySelector('dialog[open]')&&action[2]();}
 function updateActions(){
   let mask=0;actions.forEach((a,i)=>{if(enabled(a))mask+=2**i;});
@@ -1322,7 +1506,8 @@ function updateActions(){
   const editorReady=!!active&&!active.busy&&!quitting&&!document.querySelector('dialog[open]');
   for(const id of ['formatSql','suggestSql','rowLimit','validateSql'])$(id).disabled=!editorReady;
   $('explainSql').disabled=!editorReady||!editorExplain();
-  $('toolAdmin').disabled=!editorReady;
+  $('toolAdmin').disabled=!editorReady||!!active?.remote;
+  $('validateSql').disabled=!editorReady||!!active?.remote;
   $('toolModel').disabled=!editorReady||!schemaReady(active);
   $('editorUndo').disabled=!enabled(actions[30]);$('editorRedo').disabled=!enabled(actions[31]);
   updateSnippetActions(editorReady);
@@ -1352,23 +1537,27 @@ $('preferencesReset').onclick=()=>{resetLayout();$('preferencesDialog').close();
 window.addEventListener?.('resize',()=>{if(active){applyLayout();updateActions();}});
 if(typeof MutationObserver!=='undefined')new MutationObserver(updateActions).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
 async function initialize(){
-  $('newConnection').disabled=$('homeNew').disabled=true;
+  $('newConnection').disabled=true;
   try{
     const data=await api('/api/workspace');defaultCatalog=data.catalog;const state=data.workspace;layout=normalizeLayout(state?.layout);
     personalSnippets=normalizeSnippets(state?.version===1?state.snippets:null);renderSnippets();
     if(state?.version===1&&Array.isArray(state.profiles)){
-      profiles=state.profiles.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&typeof p.path==='string');
+      profiles=state.profiles.filter(p=>{
+        if(!p||typeof p.id!=='string'||typeof p.name!=='string'||typeof p.path!=='string')return false;
+        if(!p.remote)return true;
+        try{parseProfileUrl(p.remote.url);return true;}catch(e){return false;}
+      });
       const sessions=Array.isArray(state.sessions)?state.sessions:[];
       for(const session of sessions){if(!session)continue;const p=profile(session.id);if(p&&!connection(p.id))connections.push(makeConnection(p,session));}
     }
     // Always expose the catalog requested via the launcher, even with saved profiles.
-    if(!profiles.some(p=>p.path===defaultCatalog))profiles.push({id:newId(),name:'Local connection',path:defaultCatalog,lastUsed:0});
+    if(!profiles.some(p=>!p.remote&&p.path===defaultCatalog))profiles.push({id:newId(),name:'Kết nối cục bộ',path:defaultCatalog,lastUsed:0});
     initialized=true;const restored=connection(state?.active);
     if(restored)showConnection(restored);else showHome();
     if(data.workspaceError)$('homeMessage').textContent=data.workspaceError;
     for(const c of connections)await refreshAction(c);
   }catch(e){$('homeMessage').textContent='Không tải được phiên VDB Studio: '+e.message;}
-  finally{$('newConnection').disabled=$('homeNew').disabled=false;updateActions();}
+  finally{$('newConnection').disabled=false;updateActions();}
 }
 
 // Tokenize only the dialect supported by the VDB lexer. Keep comments and
@@ -1438,7 +1627,7 @@ $('editorRedo').onclick=()=>window.vdbAction(31);
 $('rowLimit').onchange=()=>{tab().rowLimit=Number($('rowLimit').value);persist();};
 $('validateSql').onclick=async()=>{
   const c=active,t=tab(),sql=t.sql,db=t.db;
-  if(c.busy||!sql.trim())return;
+  if(c.remote||c.busy||!sql.trim())return;
   setBusy(c,true);$('validationStatus').textContent='Đang kiểm tra…';
   try{await api('/api/validate',{catalog:c.path,sql,database:db});if(tab()===t&&t.sql===sql&&t.db===db)$('validationStatus').textContent='Cú pháp hợp lệ (chưa thực thi).';}
   catch(e){if(tab()===t&&t.sql===sql&&t.db===db){$('validationStatus').textContent=e.message;$('validationStatus').title=e.message;}}
@@ -1452,6 +1641,7 @@ $('closeDetail').onclick=()=>$('detailDialog').close();
 $('detailCopy').onclick=()=>{$('detailText').focus();$('detailText').select();document.execCommand('copy');};
 $('detailRerun').onclick=()=>{$('detailDialog').close();detailAction?.();};
 function gridSource(c,db,sql,results,page=null){
+  if(c.remote)return null;
   const parsed=simpleSelect(sql)||(page&&page.db===db&&sql===browseSql(page)?{name:page.name}:null),r=results[0];
   if(!parsed||results.length!==1||!r?.columns||!validIdentifier(db)||!hasTable(c,db,parsed.name))return null;
   const columns=columnsFor(c,db,parsed.name),pk=columns.findIndex(col=>col.primary);
@@ -1462,7 +1652,7 @@ function gridSource(c,db,sql,results,page=null){
 }
 function editableSource(c,t){
   const s=t?.source;
-  return schemaReady(c)&&s&&hasTable(c,s.db,s.name)&&t.results[t.selected]===s.result&&JSON.stringify(columnsFor(c,s.db,s.name))===JSON.stringify(s.columns)?s:null;
+  return !c?.remote&&schemaReady(c)&&s&&hasTable(c,s.db,s.name)&&t.results[t.selected]===s.result&&JSON.stringify(columnsFor(c,s.db,s.name))===JSON.stringify(s.columns)?s:null;
 }
 function updateGridTools(){
   const t=tab();
@@ -1471,13 +1661,13 @@ function updateGridTools(){
   const editable=!!editableSource(active,t)&&!document.querySelector('dialog[open]');
   $('editRow').disabled=$('deleteRow').disabled=!editable||!cell;
   $('insertRow').disabled=!editable;
-  $('gridHint').textContent=editable?'PK · '+t.source.db+'.'+t.source.name:'Chỉnh sửa cần SELECT * từ bảng có PK.';
+  $('gridHint').textContent=editable?'PK · '+t.source.db+'.'+t.source.name:active?.remote?'Sửa hàng trực tiếp qua VDBC chưa được hỗ trợ.':'Chỉnh sửa cần SELECT * từ bảng có PK.';
 }
 function selectedCell(){const t=tab(),r=t?.results[t.selected],s=t?.gridSelection;return r?.columns&&s&&Number.isInteger(s.column)&&s.column>=0&&s.column<r.columns.length&&r.rows.includes(s.row)&&rowMatches(s.row)?{r,...s}:null;}
 function valueText(v){return v===null?'NULL':String(v);}
 $('copyCell').onclick=()=>{const s=selectedCell();if(s){showDetail(s.r.columns[s.column],valueText(s.row[s.column]));$('detailCopy').click();}};
 $('inspectCell').onclick=()=>{const s=selectedCell();if(s)showDetail(s.r.columns[s.column],valueText(s.row[s.column]));};
-$('copyRow').onclick=()=>{const s=selectedCell();if(s){showDetail('Copy hàng',s.row.map(valueText).join('\t'));$('detailCopy').click();}};
+$('copyRow').onclick=()=>{const s=selectedCell();if(s){showDetail('Sao chép hàng',s.row.map(valueText).join('\t'));$('detailCopy').click();}};
 function sqlLiteral(value,col){
   if(value===null){if(col.required||col.primary)throw new Error(col.name+' không được NULL');return 'NULL';}
   const text=String(value);
@@ -1500,7 +1690,7 @@ function originalPredicate(columns,row){
 }
 function rowStatement(source,mode,old,values){
   const {name,columns,pk}=source;
-  if(!validIdentifier(name)||columns.some(c=>!validIdentifier(c.name)))throw new Error('Metadata không hợp lệ');
+  if(!validIdentifier(name)||columns.some(c=>!validIdentifier(c.name)))throw new Error('Siêu dữ liệu không hợp lệ');
   if(mode==='delete')return 'DELETE FROM '+name+' WHERE '+originalPredicate(columns,old)+';';
   if(mode==='insert')return 'INSERT INTO '+name+' ('+columns.map(c=>c.name).join(', ')+') VALUES ('+columns.map((c,i)=>sqlLiteral(values[i],c)).join(', ')+');';
   const assignments=columns.flatMap((c,i)=>i===pk||String(values[i])===String(old[i])&&((values[i]===null)===(old[i]===null))?[]:[c.name+' = '+sqlLiteral(values[i],c)]);
@@ -1525,7 +1715,7 @@ function parseCSV(input){
   if(row.length||value||wasQuoted||closed)finish();
   if(rows.length<2)throw new Error('CSV cần tiêu đề và ít nhất một hàng');
   if(rows.some(r=>r.length!==rows[0].length))throw new Error('CSV: số cột không đồng nhất');
-  if(rows.length>501)throw new Error('Tối đa 500 hàng mỗi lần import');
+  if(rows.length>501)throw new Error('Tối đa 500 hàng mỗi lần nhập');
   return rows;
 }
 function importStatements(source,rows,mapping){
@@ -1550,11 +1740,11 @@ function setDataLocked(locked){
 }
 function dataPreview(statements){
   const sql=statements.join('\n');
-  if(new TextEncoder().encode(sql).length>32000)throw new Error('Batch SQL vượt 32 KB. Chia CSV thành các tệp nhỏ hơn.');
+  if(new TextEncoder().encode(sql).length>32000)throw new Error('Lô SQL vượt 32 KB. Chia CSV thành các tệp nhỏ hơn.');
   return sql;
 }
 function setDataPreview(statements){
-  const sql=dataPreview(statements);dataTarget.statements=statements;$('dataPreview').value=sql;$('applyData').disabled=!sql||!!dataTarget.locked;$('dataMessage').textContent=statements.length+' câu lệnh chờ Apply.';
+  const sql=dataPreview(statements);dataTarget.statements=statements;$('dataPreview').value=sql;$('applyData').disabled=!sql||!!dataTarget.locked;$('dataMessage').textContent=statements.length+' câu lệnh chờ áp dụng.';
 }
 function clearDataPreview(){
   if(dataTarget)dataTarget.statements=[];$('dataPreview').value='';$('applyData').disabled=true;$('dataMessage').textContent='';
@@ -1584,11 +1774,11 @@ function openRowEditor(mode){
 }
 $('editRow').onclick=()=>openRowEditor('edit');$('insertRow').onclick=()=>openRowEditor('insert');$('deleteRow').onclick=()=>openRowEditor('delete');
 function openImport(){
-  const c=active;if(!schemaReady(c))return;
+  const c=active;if(c?.remote||!schemaReady(c))return;
   const schemas=c.schemas.filter(s=>s.tables.length);
-  if(!schemas.length){setStatus(c,'Tạo bảng trước khi import CSV.');return;}
+  if(!schemas.length){setStatus(c,'Tạo bảng trước khi nhập CSV.');return;}
   dataTarget={c,mode:'csv',statements:[]};
-  $('dataTitle').textContent='Import CSV';$('dataTarget').textContent=profile(c.id)?.name||c.path;
+  $('dataTitle').textContent='Nhập CSV';$('dataTarget').textContent=profile(c.id)?.name||c.path;
   $('csvImportFields').hidden=false;$('csvText').value='';$('dataFields').replaceChildren();$('stageData').hidden=true;clearDataPreview();
   fillOptions('importDb',schemas.map(s=>s.name));if(schemas.some(s=>s.name===tab().db))$('importDb').value=tab().db;
   fillImportTables();setDataLocked(false);$('dataDialog').showModal();updateActions();
@@ -1619,7 +1809,7 @@ function prepareImport(){
   try{
     const text=$('csvText').value;if(new TextEncoder().encode(text).length>128000)throw new Error('CSV vượt giới hạn 128 KB');
     const rows=parseCSV(text),db=$('importDb').value,name=$('importTable').value,columns=columnsFor(target.c,db,name);
-    if(!columns.length)throw new Error('Chọn bảng có metadata');
+    if(!columns.length)throw new Error('Chọn bảng có siêu dữ liệu');
     target.source={db,name,columns:columns.map(c=>({...c}))};target.rows=rows;
     const headers=rows[0].map(x=>x.value);
     target.mapping=columns.map(col=>{
@@ -1646,12 +1836,12 @@ $('dataDialog').addEventListener('cancel',e=>{if(dataTarget?.locked||dataTarget?
 $('applyData').onclick=async()=>{
   const target=dataTarget;if(!target||target.locked||!target.statements.length)return;
   const {c,source,t}=target;
-  if(active!==c||!schemaReady(c)||JSON.stringify(columnsFor(c,source.db,source.name))!==JSON.stringify(source.columns)){ $('dataMessage').textContent='Metadata hoặc kết nối đã thay đổi. Đóng và Refresh.';return;}
+  if(active!==c||!schemaReady(c)||JSON.stringify(columnsFor(c,source.db,source.name))!==JSON.stringify(source.columns)){ $('dataMessage').textContent='Siêu dữ liệu hoặc kết nối đã thay đổi. Đóng và làm mới.';return;}
   const sql=dataPreview(target.statements),start=performance.now();
   setDataLocked(true);setBusy(c,true);
   try{
     const response=await api('/api/guarded-query',{catalog:c.path,database:source.db,sql});
-    log(c,sql,true,'OK · '+target.statements.length+' câu lệnh',Math.round(performance.now()-start),source.db,response);
+    log(c,sql,true,'Thành công · '+target.statements.length+' câu lệnh',Math.round(performance.now()-start),source.db,response);
   }catch(e){
     log(c,sql,false,e.message,Math.round(performance.now()-start),source.db);$('dataMessage').textContent=e.message;setDataLocked(false);setBusy(c,false);return;
   }
@@ -1664,7 +1854,7 @@ $('applyData').onclick=async()=>{
     try{t.results=await query(c,source.sql,source.db);t.selected=0;t.gridSelection=null;t.error='';await refresh(c);const page=t.page&&t.sql===source.sql&&t.db===source.db&&source.sql===browseSql(t.page)?t.page:null;if(page)page.result=t.results[0];t.source=gridSource(c,source.db,source.sql,t.results,page);}
     catch(e){t.error='Đã ghi dữ liệu; không tải lại được kết quả: '+e.message;setStatus(c,t.error);}
     finally{setBusy(c,false);if(tab()===t)renderResults();}
-  }else{try{await refresh(c);}catch(e){setStatus(c,'Đã ghi dữ liệu; lỗi Refresh: '+e.message);}finally{setBusy(c,false);}}
+  }else{try{await refresh(c);}catch(e){setStatus(c,'Đã ghi dữ liệu; lỗi làm mới: '+e.message);}finally{setBusy(c,false);}}
 };
 
 // Context Help and reusable SQL snippets share the workspace persistence.
@@ -1674,34 +1864,34 @@ const builtInSnippets=[
   {id:'builtin-update',name:'UPDATE',sql:"UPDATE san_pham SET name = 'Mới' WHERE id = 1;"},
   {id:'builtin-delete',name:'DELETE',sql:'DELETE FROM san_pham WHERE id = 1;'},
   {id:'builtin-create',name:'CREATE TABLE',sql:'CREATE TABLE san_pham (id INT PRIMARY KEY, name TEXT NOT NULL);'},
-  {id:'builtin-transaction',name:'Giao dịch batch',sql:"BEGIN;\nINSERT INTO san_pham (id, name) VALUES (2, 'Mẫu');\nCOMMIT;"}
+  {id:'builtin-transaction',name:'Giao dịch theo lô',sql:"BEGIN;\nINSERT INTO san_pham (id, name) VALUES (2, 'Mẫu');\nCOMMIT;"}
 ];
 const helpTopics=[
   ['SELECT DISTINCT FROM AS','SELECT','Đọc dữ liệu, chọn cột hoặc *, dùng AS đặt bí danh và DISTINCT loại kết quả trùng.', 'SELECT DISTINCT name AS ten FROM san_pham;'],
   ['WHERE AND OR NOT IS NULL IN BETWEEN LIKE TRUE FALSE','WHERE','Lọc hàng bằng điều kiện, logic ba trị NULL, NOT/AND/OR, IN, BETWEEN, LIKE và IS NULL. Dùng dấu nháy đơn cho chuỗi.',"SELECT * FROM san_pham WHERE id BETWEEN 1 AND 10 AND name IS NOT NULL;"],
-  ['JOIN INNER LEFT OUTER ON','JOIN','Hỗ trợ INNER JOIN và LEFT [OUTER] JOIN với điều kiện bằng nhau giữa hai cột. Planner chọn HASH_JOIN, NESTED_LOOP_JOIN, INDEX_NESTED_LOOP_JOIN hoặc MERGE_JOIN theo chi phí ước lượng. Merge join được xét khi hai nguồn đủ lớn, có thống kê phân bố và khóa tương thích. Khi chạy các JOIN tiếp theo, planner dùng số hàng trung gian thực tế. Với 3–8 bảng vật lý đã ANALYZE chỉ dùng INNER JOIN, planner có thể đổi thứ tự nối theo chi phí rồi khôi phục thứ tự kết quả.', 'SELECT a.id, b.name FROM san_pham AS a LEFT JOIN danh_muc AS b ON a.id = b.id;'],
+  ['JOIN INNER LEFT OUTER ON','JOIN','Hỗ trợ INNER JOIN và LEFT [OUTER] JOIN với điều kiện bằng nhau giữa hai cột. Bộ lập kế hoạch chọn HASH_JOIN, NESTED_LOOP_JOIN, INDEX_NESTED_LOOP_JOIN hoặc MERGE_JOIN theo chi phí ước lượng. Phép nối hợp nhất được xét khi hai nguồn đủ lớn, có thống kê phân bố và khóa tương thích. Khi chạy các JOIN tiếp theo, bộ lập kế hoạch dùng số hàng trung gian thực tế. Với 3–8 bảng vật lý đã ANALYZE chỉ dùng INNER JOIN, bộ lập kế hoạch có thể đổi thứ tự nối theo chi phí rồi khôi phục thứ tự kết quả.', 'SELECT a.id, b.name FROM san_pham AS a LEFT JOIN danh_muc AS b ON a.id = b.id;'],
   ['GROUP BY COUNT SUM AVG MIN MAX HAVING','GROUP BY / HAVING','Nhóm theo một hoặc nhiều cột. COUNT, SUM, AVG, MIN, MAX; HAVING tham chiếu nhãn hoặc bí danh kết quả.', 'SELECT name, COUNT(*) AS total FROM san_pham GROUP BY name HAVING total > 1;'],
   ['ORDER ASC DESC LIMIT OFFSET','ORDER BY / LIMIT','Sắp xếp theo nhiều cột ASC/DESC, giới hạn hàng bằng LIMIT và bỏ qua hàng bằng OFFSET.', 'SELECT * FROM san_pham ORDER BY id DESC LIMIT 10 OFFSET 0;'],
   ['CREATE TABLE PRIMARY KEY UNIQUE INT INTEGER REAL TEXT VARCHAR BOOLEAN','CREATE TABLE','Kiểu INT/INTEGER 32 bit, REAL, TEXT, VARCHAR(n), BOOLEAN. Ràng buộc PRIMARY KEY một cột, NOT NULL, UNIQUE. Tên định danh ASCII.',builtInSnippets[4].sql],
-  ['CREATE DATABASE DATABASE USE','CREATE DATABASE / USE','Tạo database và chọn database làm việc cho câu lệnh tiếp theo.', 'CREATE DATABASE kho;\nUSE kho;'],
-  ['SHOW DATABASES TABLES','SHOW','Liệt kê database hoặc bảng của database đang chọn.', 'SHOW DATABASES;\nSHOW TABLES;'],
-  ['VIEW VIEWS','VIEW','View chỉ đọc lưu định nghĩa SELECT, dữ liệu được đọc lại khi truy vấn. Hỗ trợ CREATE VIEW, DROP VIEW, SHOW VIEWS và DESCRIBE. Dùng AS để đặt tên cột tính toán.', 'CREATE VIEW v_products AS SELECT * FROM san_pham;'],
+  ['CREATE DATABASE DATABASE USE','CREATE DATABASE / USE','Tạo cơ sở dữ liệu và chọn cơ sở dữ liệu làm việc cho câu lệnh tiếp theo.', 'CREATE DATABASE kho;\nUSE kho;'],
+  ['SHOW DATABASES TABLES','SHOW','Liệt kê cơ sở dữ liệu hoặc bảng của cơ sở dữ liệu đang chọn.', 'SHOW DATABASES;\nSHOW TABLES;'],
+  ['VIEW VIEWS','VIEW','Khung nhìn chỉ đọc lưu định nghĩa SELECT, dữ liệu được đọc lại khi truy vấn. Hỗ trợ CREATE VIEW, DROP VIEW, SHOW VIEWS và DESCRIBE. Dùng AS để đặt tên cột tính toán.', 'CREATE VIEW v_products AS SELECT * FROM san_pham;'],
   ['DESCRIBE DESC','DESCRIBE','Xem tên, kiểu và ràng buộc của các cột.', 'DESCRIBE san_pham;'],
-  ['EXPLAIN','EXPLAIN SELECT','Hiển thị kế hoạch vật lý, thuật toán scan/JOIN được chọn và số hàng nguồn, ứng viên chỉ mục hoặc số hàng JOIN ước lượng. SOURCE_FILTER báo bộ lọc trước JOIN theo bí danh nguồn. FILTER báo số hàng sau WHERE khi đủ thống kê, kể cả INNER JOIN hai bảng có thống kê cặp phù hợp. RESTORE_JOIN_ORDER báo kế hoạch có đổi thứ tự INNER JOIN, kể cả khi kết hợp lọc nguồn. Không chạy các toán tử truy vấn.', 'EXPLAIN SELECT * FROM san_pham WHERE id = 1;'],
+  ['EXPLAIN','EXPLAIN SELECT','Hiển thị kế hoạch vật lý, thuật toán quét/JOIN được chọn và số hàng nguồn, ứng viên chỉ mục hoặc số hàng JOIN ước lượng. SOURCE_FILTER báo bộ lọc trước JOIN theo bí danh nguồn. FILTER báo số hàng sau WHERE khi đủ thống kê, kể cả INNER JOIN hai bảng có thống kê cặp phù hợp. RESTORE_JOIN_ORDER báo kế hoạch có đổi thứ tự INNER JOIN, kể cả khi kết hợp lọc nguồn. Không chạy các toán tử truy vấn.', 'EXPLAIN SELECT * FROM san_pham WHERE id = 1;'],
   ['ALTER ADD COLUMN RENAME TO','ALTER TABLE','Thêm, xóa, đổi tên cột hoặc đổi tên bảng. Cột mới nhận NULL; NOT NULL cần bảng rỗng.', 'ALTER TABLE san_pham ADD COLUMN note TEXT;'],
-  ['INDEX INDEXES','CREATE INDEX','Tạo chỉ mục B+ tree một hoặc nhiều cột INT, INTEGER, TEXT hoặc VARCHAR. CREATE UNIQUE INDEX bảo đảm khóa đầy đủ không trùng khi mọi thành phần khác NULL. Tối ưu tiền tố liên tiếp, điều kiện AND, so sánh khoảng và BETWEEN khi chi phí phù hợp.', 'CREATE INDEX ix_name ON san_pham (name);'],
+  ['INDEX INDEXES','CREATE INDEX','Tạo chỉ mục dạng cây B+ một hoặc nhiều cột INT, INTEGER, TEXT hoặc VARCHAR. CREATE UNIQUE INDEX bảo đảm khóa đầy đủ không trùng khi mọi thành phần khác NULL. Tối ưu tiền tố liên tiếp, điều kiện AND, so sánh khoảng và BETWEEN khi chi phí phù hợp.', 'CREATE INDEX ix_name ON san_pham (name);'],
   ['DROP_INDEX','DROP INDEX','Xóa chỉ mục theo tên trên bảng.', 'DROP INDEX ix_name ON san_pham;'],
   ['SHOW_INDEX','SHOW INDEX','Xem tên chỉ mục, cột, số khóa, số giá trị phân biệt, chiều cao cây và ràng buộc UNIQUE.', 'SHOW INDEX FROM san_pham;'],
-  ['FOREIGN KEYS REFERENCES CONSTRAINT','FOREIGN KEY','Khóa ngoại một hoặc nhiều cột trong cùng database. Kiểm tra ngay sau mỗi câu lệnh; khóa đích phải là PRIMARY KEY hoặc UNIQUE. Thành phần NULL được phép. Xóa hoặc sửa hàng cha có tham chiếu bị từ chối. Có thể ADD CONSTRAINT và DROP FOREIGN KEY qua ALTER TABLE.', 'ALTER TABLE san_pham ADD CONSTRAINT fk_self FOREIGN KEY (id) REFERENCES san_pham (id);'],
+  ['FOREIGN KEYS REFERENCES CONSTRAINT','FOREIGN KEY','Khóa ngoại một hoặc nhiều cột trong cùng cơ sở dữ liệu. Kiểm tra ngay sau mỗi câu lệnh; khóa đích phải là PRIMARY KEY hoặc UNIQUE. Thành phần NULL được phép. Xóa hoặc sửa hàng cha có tham chiếu bị từ chối. Có thể ADD CONSTRAINT và DROP FOREIGN KEY qua ALTER TABLE.', 'ALTER TABLE san_pham ADD CONSTRAINT fk_self FOREIGN KEY (id) REFERENCES san_pham (id);'],
   ['ANALYZE','ANALYZE TABLE','Lưu thống kê phân bố từng cột để ước lượng FILTER/SOURCE_FILTER (AND/OR/NOT, IN, BETWEEN, IS NULL và LIKE khi biết đủ khóa) và JOIN. Ước lượng WHERE giữ logic ba giá trị SQL; nhiều cột dùng giả định độc lập. Thống kê cặp ít giá trị phân biệt giúp dự báo khóa JOIN sau lọc trên một cột khác. Chạy lại sau khi thay đổi dữ liệu.','ANALYZE TABLE san_pham;'],
   ['STATISTICS','SHOW STATISTICS','Thống kê chính xác số hàng, byte JSON, NULL, giá trị phân biệt và min/max từng cột bảng.','SHOW STATISTICS FROM san_pham;'],
   ['SHOW_FOREIGN_KEYS','SHOW FOREIGN KEYS','Xem tên khóa ngoại, các cột nguồn, bảng và các cột đích.', 'SHOW FOREIGN KEYS FROM san_pham;'],
-  ['DROP_DATABASE','DROP DATABASE','Xóa database và toàn bộ bảng. DEFAULT được bảo vệ. Kiểm tra tên trước khi chạy.', 'DROP DATABASE kho;'],
+  ['DROP_DATABASE','DROP DATABASE','Xóa cơ sở dữ liệu và toàn bộ bảng. DEFAULT được bảo vệ. Kiểm tra tên trước khi chạy.', 'DROP DATABASE kho;'],
   ['DROP','DROP TABLE','Xóa bảng và dữ liệu của bảng. Kiểm tra tên bảng trước khi chạy.', 'DROP TABLE san_pham;'],
   ['INSERT INTO VALUES','INSERT','Thêm một hoặc nhiều hàng; có thể chỉ định danh sách cột.',builtInSnippets[1].sql],
   ['UPDATE SET','UPDATE','Cập nhật cột của các hàng thỏa WHERE. Thiếu WHERE sẽ cập nhật mọi hàng.',builtInSnippets[2].sql],
   ['DELETE','DELETE','Xóa hàng thỏa WHERE. Thiếu WHERE sẽ xóa mọi hàng.',builtInSnippets[3].sql],
-  ['BEGIN TRANSACTION COMMIT ROLLBACK','Giao dịch batch','BEGIN [TRANSACTION], COMMIT hoặc ROLLBACK trong cùng một batch SQL.',builtInSnippets[5].sql]
+  ['BEGIN TRANSACTION COMMIT ROLLBACK','Giao dịch theo lô','BEGIN [TRANSACTION], COMMIT hoặc ROLLBACK trong cùng một lô SQL.',builtInSnippets[5].sql]
 ];
 const helpByKeyword=new Map();
 for(const [words,title,description,example] of helpTopics){
@@ -1742,7 +1932,7 @@ function renderContextHelp(){
   const topic=active?contextTopic(editor.value,editor.selectionStart,editor.selectionEnd):null;
   if(topic===shownContext)return;
   shownContext=topic;
-  $('contextTitle').textContent=topic?.title||'SQL Context Help';
+  $('contextTitle').textContent=topic?.title||'Trợ giúp SQL theo ngữ cảnh';
   $('contextDescription').textContent=topic?.description||'Đặt con trỏ vào từ khóa hoặc câu lệnh SQL để xem hướng dẫn cú pháp VDB.';
   $('contextExample').hidden=!topic;
   $('contextExample').textContent=topic?.example||'';
@@ -1774,11 +1964,11 @@ function filteredSnippets(scope,search){
 function saveSnippet(id,name,sql){
   if(!validSnippetFields(name,sql))throw new Error('Nhập tên (tối đa 100 ký tự) và SQL (tối đa 4000 ký tự).');
   const existing=personalSnippets.find(s=>s.id===id);
-  if(id&&!existing)throw new Error('Chỉ có thể sửa snippet cá nhân.');
-  if(!existing&&personalSnippets.length>=snippetLimits.count)throw new Error('Tối đa 40 snippet cá nhân.');
+  if(id&&!existing)throw new Error('Chỉ có thể sửa mẫu SQL cá nhân.');
+  if(!existing&&personalSnippets.length>=snippetLimits.count)throw new Error('Tối đa 40 mẫu SQL cá nhân.');
   const item={id:existing?.id||newId(),name:name.trim(),sql};
   const next=existing?personalSnippets.map(s=>s.id===id?item:s):[...personalSnippets,item];
-  if(snippetBytes(next)>snippetLimits.bytes)throw new Error('Tổng dữ liệu snippet vượt quá 64 KB.');
+  if(snippetBytes(next)>snippetLimits.bytes)throw new Error('Tổng dữ liệu mẫu SQL vượt quá 64 KB.');
   personalSnippets=next;selectedSnippetId=item.id;persist(true);return item;
 }
 function removeSnippet(id){
@@ -1797,8 +1987,8 @@ function renderSnippets(){
 function renderSnippetPreview(){
   const item=findSnippet(selectedSnippetId);
   $('snippetTitle').textContent=item?.name||'SQL xem trước';
-  $('snippetPreview').textContent=item?.sql||'Chưa có snippet phù hợp.';
-  $('snippetStatus').textContent=item?'Chèn SQL rồi chạy thủ công.':'Thêm snippet hoặc thay đổi bộ lọc.';
+  $('snippetPreview').textContent=item?.sql||'Chưa có mẫu SQL phù hợp.';
+  $('snippetStatus').textContent=item?'Chèn SQL rồi chạy thủ công.':'Thêm mẫu SQL hoặc thay đổi bộ lọc.';
   updateActions();
 }
 function updateSnippetActions(editorReady){
@@ -1819,7 +2009,7 @@ function openSnippetEditor(id=null){
   const item=personalSnippets.find(s=>s.id===id);
   if(id&&!item)return;
   editingSnippetId=item?.id||null;
-  $('snippetHeading').textContent=item?'Sửa snippet':'Thêm snippet';
+  $('snippetHeading').textContent=item?'Sửa mẫu SQL':'Thêm mẫu SQL';
   $('snippetName').value=item?.name||'';
   $('snippetSql').value=item?.sql||'';
   $('snippetMessage').textContent='';
@@ -1842,7 +2032,7 @@ $('snippetEdit').onclick=()=>openSnippetEditor(selectedSnippetId);
 $('snippetDelete').onclick=()=>{
   const item=personalSnippets.find(s=>s.id===selectedSnippetId);
   if(!item||$('snippetDelete').disabled)return;
-  confirmAction('Xóa snippet','Xóa snippet '+item.name+'?',()=>{removeSnippet(item.id);renderSnippets();});
+  confirmAction('Xóa mẫu SQL','Xóa mẫu SQL '+item.name+'?',()=>{removeSnippet(item.id);renderSnippets();});
 };
 $('snippetCancel').onclick=()=>$('snippetDialog').close();
 $('snippetForm').onsubmit=e=>{

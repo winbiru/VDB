@@ -1,0 +1,49 @@
+// VDBC exceptions are native V++ objects. Catch them with bắt lỗi(e).
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.chuyển kiểu.thành chuỗi;
+nhập gói.văn bản.chuỗi.cắt chuỗi;
+
+lớp công khai Ngoại Lệ VDBC {
+    hàm công khai khởi tạo(code, message, sqlstate = "HY000") {
+        mình.code = code;
+        mình.sqlstate = sqlstate;
+        mình.message = message;
+    };
+
+    hàm công khai thông điệp() {
+        trả về "VDBC " + mình.code + " [" + mình.sqlstate + "]: " + mình.message;
+    };
+
+    hàm công khai dữ liệu() {
+        trả về {"code": mình.code, "sqlstate": mình.sqlstate, "message": mình.message};
+    };
+};
+
+// Wire client retains string exceptions for its existing callers. The server
+// error format is "VDB CODE [SQLSTATE]: message". Convert it on the VDBC boundary.
+hàm công khai vdbc chuyển ngoại lệ(e, mã mặc định = "DRIVER_ERROR") {
+    nếu (loại của(e) == "đối tượng") { trả về e; };
+    nội dung = thành chuỗi(e);
+    nếu (độ dài(nội dung) < 9 || cắt chuỗi(nội dung, 0, 4) != "VDB ") {
+        trả về Ngoại Lệ VDBC(mã mặc định, nội dung);
+    };
+    dấu mở = -1;
+    dấu đóng = -1;
+    lặp(i = 4; i < độ dài(nội dung); i++) {
+        nếu (nội dung[i] == "[" && dấu mở == -1) { dấu mở = i; };
+        nếu (nội dung[i] == "]" && dấu đóng == -1) { dấu đóng = i; };
+    };
+    nếu (dấu mở < 6 || dấu đóng != dấu mở + 6) {
+        trả về Ngoại Lệ VDBC(mã mặc định, nội dung);
+    };
+    nếu (dấu đóng + 2 >= độ dài(nội dung)) {
+        trả về Ngoại Lệ VDBC(mã mặc định, nội dung);
+    };
+    nếu (cắt chuỗi(nội dung, dấu đóng + 1, 2) != ": ") {
+        trả về Ngoại Lệ VDBC(mã mặc định, nội dung);
+    };
+    mã = cắt chuỗi(nội dung, 4, dấu mở - 5);
+    trạng thái = cắt chuỗi(nội dung, dấu mở + 1, 5);
+    mô tả = cắt chuỗi(nội dung, dấu đóng + 3, độ dài(nội dung) - dấu đóng - 3);
+    trả về Ngoại Lệ VDBC(mã, mô tả, trạng thái);
+};

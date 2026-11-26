@@ -32,6 +32,23 @@ vm.runInContext(`(async () => {
   assert.equal(currentStatement("SELECT 1; ", 10), "SELECT 1;");
   assert.equal(normalizeLayout({nav:false,navWidth:9999,infoHeight:-1}).navWidth,520);
   assert.equal(normalizeLayout({nav:false}).nav,false);
+  const parsedRemote=parseProfileUrl('jdbc:vdb://localhost:8686/demo');
+  assert.equal(parsedRemote.url,'vdbc:vdb://localhost:8686/DEMO');
+  assert.equal(parseProfileUrl('vdbc:vdb+tls://example.test').tls,true);
+  for(const invalid of ['vdbc:vdb://localhost:0/DB','vdbc:vdb://localhost:65536/DB','vdbc:vdb://localhost/invalid-name','vdbc:vdb://user:password@localhost/DB'])assert.throws(()=>parseProfileUrl(invalid));
+  const remoteProfile={id:'remote-test',name:'Remote',path:parsedRemote.url,remote:{...parsedRemote,timeoutMs:5000,caFile:''}};
+  profiles.push(remoteProfile);
+  const remoteConnection=makeConnection(remoteProfile);
+  assert.equal(tab(remoteConnection).db,'DEMO');
+  assert.throws(()=>queryBody(remoteConnection,'SHOW TABLES;','DEMO'),/Thiếu mã xác thực/);
+  remoteTokens.set(remoteProfile.id,'x'.repeat(32));
+  const remoteBody=queryBody(remoteConnection,'SELECT 1;','DEFAULT');
+  assert.equal(remoteBody.remote.token,'x'.repeat(32));
+  assert.equal(remoteBody.remote.url,parsedRemote.url);
+  assert.equal(remoteBody.database,'DEFAULT');
+  assert.equal(remoteBody.catalog,undefined);
+  assert.equal(JSON.stringify(snapshot()).includes('x'.repeat(32)),false);
+  profiles.pop();remoteTokens.delete(remoteProfile.id);
   const a = makeConnection(profiles[0]), b = makeConnection(profiles[1]);
   connections = [a,b];
   showConnection(a);
@@ -189,7 +206,7 @@ vm.runInContext(`(async () => {
   assert.deepEqual(columnFlags(columns[0]),['PK','UNIQUE','NOT NULL']);
   assert.equal(columnType(columns[1]),'VARCHAR(40)');
   assert.equal(describeColumns({columns:[...fields].reverse(),rows:description.rows.map(row=>[...row].reverse())})[1].required,true);
-  assert.throws(()=>describeColumns({columns:fields,rows:[['ID','INT',0,1,1]]}),/metadata/);
+  assert.throws(()=>describeColumns({columns:fields,rows:[['ID','INT',0,1,1]]}),/siêu dữ liệu/);
   assert.throws(()=>describeColumns({columns:fields,rows:[['ID','INT',0,2,1,1]]}),/Ràng buộc/);
   assert.throws(()=>describeColumns({columns:fields,rows:[['ID','INT',0,0,1,1]]}),/PRIMARY KEY/);
   assert.throws(()=>describeColumns({columns:fields,rows:[['ID','VARCHAR',0,0,0,0]]}),/DESCRIBE/);
@@ -221,7 +238,7 @@ vm.runInContext(`(async () => {
   assert.ok(completionChoices(b,{db:'KHO'},'V_').includes('V_SP'));
   assert.equal(gridSource(b,'KHO','SELECT * FROM V_SP;',[{columns:['V_B_COL'],rows:[[1]]}]),null);
   b.selectedObject={db:'KHO',name:'V_SP'};
-  assert.match(objectMarkup(b),/View · chỉ đọc/);
+  assert.match(objectMarkup(b),/Khung nhìn · chỉ đọc/);
   assert.doesNotMatch(objectMarkup(b),/Indexes|Foreign Keys/);
   const beforeViewDraft=tab(b),requestCount=requests.length;
   draftView(b,'KHO');
@@ -258,7 +275,7 @@ vm.runInContext(`(async () => {
   assert.ok(diagram.includes('FK&lt;&amp;: C (ID, NAME) → P&lt;&amp; (ID, NAME)'));
   assert.doesNotMatch(diagram,/P<&/);
 
-  assert.throws(()=>describeForeignKeys({columns:['FOREIGN_KEY','COLUMN','REFERENCED_TABLE','REFERENCED_COLUMN'],rows:[['FK','ID','MISSING','ID']]},columns,new Map([['SP',columns]])),/Metadata khóa ngoại/);
+  assert.throws(()=>describeForeignKeys({columns:['FOREIGN_KEY','COLUMN','REFERENCED_TABLE','REFERENCED_COLUMN'],rows:[['FK','ID','MISSING','ID']]},columns,new Map([['SP',columns]])),/Siêu dữ liệu khóa ngoại/);
   assert.equal(schemaChangeSql(b,'KHO','SP','createForeignKey','','FK_NEW','',0,'B_COL','SP','B_COL'),'ALTER TABLE SP ADD CONSTRAINT FK_NEW FOREIGN KEY (B_COL) REFERENCES SP (B_COL);');
   assert.equal(schemaChangeSql(b,'KHO','SP','dropForeignKey','FK_B_COL','','',0,''),'ALTER TABLE SP DROP FOREIGN KEY FK_B_COL;');
   assert.throws(()=>schemaChangeSql(b,'KHO','SP','createForeignKey','','FK_NEW','',0,'B_COL','SP','B_COL,B_COL'),/cùng số lượng/);
@@ -266,7 +283,7 @@ vm.runInContext(`(async () => {
   assert.equal(contextTopic('SHOW FOREIGN KEYS FROM SP;',5).title,'SHOW FOREIGN KEYS');
   assert.equal(contextTopic('ALTER TABLE SP DROP FOREIGN KEY FK;',0).title,'FOREIGN KEY');
   assert.equal(describeIndexes({columns:['INDEX','COLUMN','ENTRIES','CARDINALITY','HEIGHT'],rows:[['IX','B_COL',1,1,1]]},columnsFor(b,'KHO','SP'))[0].unique,false);
-  assert.throws(()=>describeIndexes({columns:['INDEX','COLUMN','ENTRIES','CARDINALITY','HEIGHT'],rows:[['IX','MISSING',1,1,1]]},columns),/Metadata index/);
+  assert.throws(()=>describeIndexes({columns:['INDEX','COLUMN','ENTRIES','CARDINALITY','HEIGHT'],rows:[['IX','MISSING',1,1,1]]},columns),/Siêu dữ liệu chỉ mục/);
   assert.equal(explainStatement('SELECT * FROM SP;'),'EXPLAIN SELECT * FROM SP;');
   assert.equal(explainStatement('SELECT * FROM SP; DROP TABLE SP;'),'');
   assert.equal(explainStatement('DELETE FROM SP;'),'');
@@ -285,7 +302,7 @@ vm.runInContext(`(async () => {
   failed=true;
   await assert.rejects(refresh(b),/metadata unavailable/);
   assert.equal(b.schemas,previousSchemas);
-  assert.match(objectMarkup(b),/Metadata có thể đã cũ/);
+  assert.match(objectMarkup(b),/Siêu dữ liệu có thể đã cũ/);
   assert.equal(schemaReady(b),false);
   showDrop(b,'KHO','SP');assert.equal(dropTarget,null);
   failed=false;

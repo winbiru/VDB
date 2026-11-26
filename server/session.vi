@@ -1,0 +1,151 @@
+// SQL database names accepted by the VDB lexer are ASCII identifiers.
+// Validate before composing any SQL sent to the CLI subprocess.
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.chuyển kiểu.thành chuỗi;
+nhập gói.văn bản.chuỗi.chuỗi hoa;
+
+// A staged catalog is one transaction across requests. Reject embedded
+// transaction commands so the CLI cannot commit its own nested transaction.
+// Examine only statement-leading tokens outside quoted SQL and comments.
+hàm công khai vdb có lệnh giao dịch(sql) {
+    trong chuỗi = sai;
+    trong chú thích = sai;
+    đầu câu = đúng;
+    từ đầu = "";
+    i = 0;
+    khi (i < độ dài(sql)) {
+        c = sql[i];
+        tiếp = "";
+        nếu (i + 1 < độ dài(sql)) { tiếp = sql[i + 1]; };
+        nếu (trong chú thích) {
+            nếu (c == "\n") { trong chú thích = sai; };
+        } hoặc nếu (c == "'") {
+            nếu (trong chuỗi && tiếp == "'") { i++; }
+            hoặc { trong chuỗi = !trong chuỗi; };
+            nếu (!trong chuỗi) { đầu câu = sai; };
+        } hoặc nếu (!trong chuỗi && c == "-" && tiếp == "-") {
+            trong chú thích = đúng;
+            i++;
+        } hoặc nếu (!trong chuỗi && c == ";") {
+            nếu (từ đầu == "BEGIN" || từ đầu == "COMMIT" || từ đầu == "ROLLBACK") { trả về đúng; };
+            đầu câu = đúng;
+            từ đầu = "";
+        } hoặc nếu (!trong chuỗi && đầu câu) {
+            ký tự từ = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") ||
+                       (c >= "0" && c <= "9") || c == "_";
+            nếu (ký tự từ) { từ đầu += chuỗi hoa(c); }
+            hoặc nếu (từ đầu != "") {
+                nếu (từ đầu == "BEGIN" || từ đầu == "COMMIT" || từ đầu == "ROLLBACK") { trả về đúng; };
+                đầu câu = sai;
+            };
+        };
+        i++;
+    };
+    trả về từ đầu == "BEGIN" || từ đầu == "COMMIT" || từ đầu == "ROLLBACK";
+};
+
+hàm công khai vdb chuẩn hóa database(tên) {
+    nếu (loại của(tên) != "chuỗi") {
+        ném "Tên database phải là định danh SQL không rỗng";
+    };
+    nếu (độ dài(tên) == 0) {
+        ném "Tên database phải là định danh SQL không rỗng";
+    };
+    lặp(i = 0; i < độ dài(tên); i++) {
+        c = tên[i];
+        chữ = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_";
+        số = c >= "0" && c <= "9";
+        nếu (!chữ && !(i > 0 && số)) {
+            ném "Tên database chỉ gồm chữ ASCII, số và dấu gạch dưới, không bắt đầu bằng số";
+        };
+    };
+    trả về chuỗi hoa(tên);
+};
+
+hàm công khai vdb SQL theo database(database, sql) {
+    trả về "USE " + database + ";\n" + sql;
+};
+
+// Bind only SQL literal values. Question marks inside quoted strings and
+// -- comments are preserved. This is server-side literal substitution,
+// not a compiled/prepared statement in the SQL engine.
+hàm vdb literal tham số(giá trị) {
+    nếu (giá trị == rỗng) { trả về "NULL"; };
+    kiểu = loại của(giá trị);
+    nếu (kiểu == "luận lý") {
+        nếu (giá trị) { trả về "TRUE"; };
+        trả về "FALSE";
+    };
+    nếu (kiểu == "chuỗi") {
+        kết quả = "'";
+        lặp(i = 0; i < độ dài(giá trị); i++) {
+            c = giá trị[i];
+            nếu (c == "'") { kết quả += "'"; };
+            kết quả += c;
+        };
+        trả về kết quả + "'";
+    };
+    nếu (kiểu == "số nguyên" || kiểu == "số thực") {
+        s = thành chuỗi(giá trị);
+        // VDB lexer only understands decimal literals without exponents.
+        // Reject NaN, infinity, exponent notation or malformed conversions.
+        n = độ dài(s);
+        nếu (n == 0) { ném "Giá trị số không hợp lệ"; };
+        có chữ số = sai;
+        có dấu chấm = sai;
+        lặp(i = 0; i < n; i++) {
+            c = s[i];
+            nếu (c >= "0" && c <= "9") { có chữ số = đúng; }
+            hoặc nếu (c == "-" && i == 0) {}
+            hoặc nếu (c == "." && !có dấu chấm && có chữ số && i + 1 < n) {
+                có dấu chấm = đúng;
+            } hoặc { ném "Giá trị số không hợp lệ hoặc ngoài định dạng thập phân"; };
+        };
+        nếu (!có chữ số || s[n - 1] == ".") { ném "Giá trị số không hợp lệ"; };
+        trả về s;
+    };
+    ném "Tham số SQL chỉ nhận null, boolean, integer, real hoặc string";
+};
+
+hàm công khai vdb gắn tham số(sql, params) {
+    nếu (loại của(sql) != "chuỗi") {
+        ném "SQL phải là chuỗi không rỗng";
+    };
+    nếu (độ dài(sql) == 0) {
+        ném "SQL phải là chuỗi không rỗng";
+    };
+    nếu (loại của(params) != "danh sách") { ném "params phải là JSON array"; };
+    kết quả = "";
+    trong chuỗi = sai;
+    trong chú thích = sai;
+    vị trí = 0;
+    i = 0;
+    n = độ dài(sql);
+    khi (i < n) {
+        c = sql[i];
+        // Guard the lookahead explicitly. AOT may evaluate all operands of &&.
+        sau = "";
+        nếu (i + 1 < n) { sau = sql[i + 1]; };
+        nếu (trong chú thích) {
+            kết quả += c;
+            nếu (c == "\n") { trong chú thích = sai; };
+        } hoặc nếu (c == "'") {
+            kết quả += c;
+            nếu (trong chuỗi && sau == "'") {
+                kết quả += "'";
+                i++;
+            } hoặc { trong chuỗi = !trong chuỗi; };
+        } hoặc nếu (!trong chuỗi && c == "-" && sau == "-") {
+            trong chú thích = đúng;
+            kết quả += "--";
+            i++;
+        } hoặc nếu (!trong chuỗi && c == "?") {
+            nếu (vị trí >= độ dài(params)) { ném "Thiếu giá trị cho placeholder ?"; };
+            kết quả += vdb literal tham số(params[vị trí]);
+            vị trí++;
+        } hoặc { kết quả += c; };
+        i++;
+    };
+    nếu (vị trí != độ dài(params)) { ném "Số tham số không khớp số placeholder ?"; };
+    trả về kết quả;
+};

@@ -1,0 +1,161 @@
+// Verify the raw-byte operations used by server/server.vi without opening sockets.
+// TCP may split a UTF-8 sequence at any byte boundary.
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.dữ liệu.json.json.json phân tích;
+nhập gói.lõi.toán học.làm tròn xuống;
+nhập ..driver.vdb_client.vdb mã hóa khung;
+nhập ..server.session.vdb chuẩn hóa database;
+nhập ..server.session.vdb SQL theo database;
+nhập ..server.session.vdb gắn tham số;
+nhập ..server.session.vdb có lệnh giao dịch;
+
+hàm tạo khung(giá trị) {
+    thân = chuỗi thành byte máy ảo(json tạo(giá trị));
+    n = độ dài(thân);
+    nếu (n == 0 || n > 1048576) { ném "invalid frame size"; };
+    khung = [làm tròn xuống(n / 16777216) % 256,
+             làm tròn xuống(n / 65536) % 256,
+             làm tròn xuống(n / 256) % 256, n % 256];
+    lặp(i = 0; i < n; i++) { thêm(khung, thân[i]); };
+    trả về khung;
+};
+
+hàm đọc khung từ byte(bytes, bắt đầu) {
+    nếu (độ dài(bytes) - bắt đầu < 4) { ném "missing header"; };
+    n = bytes[bắt đầu] * 16777216 + bytes[bắt đầu + 1] * 65536 +
+        bytes[bắt đầu + 2] * 256 + bytes[bắt đầu + 3];
+    nếu (n == 0 || n > 1048576 || độ dài(bytes) - bắt đầu < n + 4) {
+        ném "invalid frame";
+    };
+    thân = [];
+    lặp(i = bắt đầu + 4; i < bắt đầu + n + 4; i++) { thêm(thân, bytes[i]); };
+    trả về {"message": json phân tích(chuỗi từ byte máy ảo(thân)),
+             "next": bắt đầu + n + 4};
+};
+
+hàm kiểm tra chia khung(nội dung) {
+    yêu cầu = {"id": 7, "type": "query", "sql": nội dung};
+    khung = tạo khung(yêu cầu);
+    // Native client and the independent reference encoder must agree byte by byte.
+    khung client = chuỗi thành byte máy ảo(vdb mã hóa khung(yêu cầu));
+    nếu (độ dài(khung client) != độ dài(khung)) { ném "client frame length mismatch"; };
+    lặp(i = 0; i < độ dài(khung); i++) {
+        nếu (khung client[i] != khung[i]) { ném "client frame byte mismatch"; };
+    };
+    lặp(cắt = 0; cắt <= độ dài(khung); cắt++) {
+        trái = [];
+        phải = [];
+        lặp(i = 0; i < cắt; i++) { thêm(trái, khung[i]); };
+        lặp(i = cắt; i < độ dài(khung); i++) { thêm(phải, khung[i]); };
+
+        // Emulate two socket recv() calls, retaining incomplete UTF-8 bytes.
+        đệm = chuỗi thành byte máy ảo(chuỗi từ byte máy ảo(trái));
+        phần = chuỗi thành byte máy ảo(chuỗi từ byte máy ảo(phải));
+        lặp(i = 0; i < độ dài(phần); i++) { thêm(đệm, phần[i]); };
+
+        nếu (độ dài(đệm) != độ dài(khung)) { ném "lost bytes"; };
+        lặp(i = 0; i < độ dài(khung); i++) {
+            nếu (đệm[i] != khung[i]) { ném "corrupted bytes"; };
+        };
+        kết quả = đọc khung từ byte(đệm, 0);
+        nếu (kết quả["next"] != độ dài(khung) ||
+            kết quả["message"]["sql"] != nội dung ||
+            kết quả["message"]["id"] != 7) { ném "decoded frame mismatch"; };
+    };
+};
+
+hàm chính() {
+    gắn = vdb gắn tham số(
+        "INSERT INTO names VALUES (?, ?, ?, ?, ?, ?); -- ?\nSELECT '?', 'it''s ?';",
+        [12, "O'Reilly 🚀", đúng, sai, rỗng, 1.25]);
+    mong đợi = "INSERT INTO names VALUES (12, 'O''Reilly 🚀', 1, 0, NULL, 1.25); -- ?\nSELECT '?', 'it''s ?';";
+    nếu (gắn != mong đợi) { ném "typed SQL literal binding failed: " + gắn; };
+    nếu (vdb gắn tham số("SELECT ?", [42]) != "SELECT 42") {
+        ném "trailing placeholder binding failed";
+    };
+    nếu (vdb gắn tham số("SELECT 1;", []) != "SELECT 1;") {
+        ném "query without parameters changed";
+    };
+    nếu (vdb gắn tham số("SELECT ? -- ?", [42]) != "SELECT 42 -- ?") {
+        ném "trailing SQL comment binding failed";
+    };
+    nếu (vdb gắn tham số("SELECT ?;", ["x'); DROP TABLE names; --"]) !=
+        "SELECT 'x''); DROP TABLE names; --';") {
+        ném "SQL string escaping failed";
+    };
+    nếu (vdb gắn tham số("SELECT ?, ?;", json phân tích("[true,false]")) !=
+        "SELECT 1, 0;") {
+        ném "JSON boolean conversion to SQL numeric booleans failed";
+    };
+    nếu (vdb gắn tham số("SELECT '?' -- ?\n, ?;", [42]) != "SELECT '?' -- ?\n, 42;") {
+        ném "SQL scanner mishandled comments or quoted question marks";
+    };
+    nếu (vdb gắn tham số("SELECT '?' -- ?\r\n, ?;", [42]) != "SELECT '?' -- ?\r\n, 42;") {
+        ném "SQL scanner mishandled CRLF comments";
+    };
+    nếu (vdb gắn tham số("SELECT ?;", [-9]) != "SELECT -9;") {
+        ném "negative integer binding failed";
+    };
+    trường hợp sai = [
+        ["SELECT ?", []], ["SELECT 1", [1]], ["SELECT ?", {}],
+        ["SELECT ?", [[1, 2]]], ["SELECT ?", [{"x": 1}]],
+        [42, []], [[], []]
+    ];
+    lặp(i = 0; i < độ dài(trường hợp sai); i++) {
+        rejected = sai;
+        thử { vdb gắn tham số(trường hợp sai[i][0], trường hợp sai[i][1]); }
+        bắt lỗi(e) { rejected = đúng; };
+        nếu (!rejected) { ném "invalid query parameter was accepted"; };
+    };
+
+    nếu (vdb chuẩn hóa database("demo_7") != "DEMO_7") {
+        ném "session database canonicalization failed";
+    };
+    lệnh tx = ["BEGIN", "  begin; ", "-- comment\nCOMMIT", "SELECT 1; rollback",
+                "SELECT 'x'; -- ignored\nCOMMIT;", "ROLLBACK -- trailing"];
+    lặp(i = 0; i < độ dài(lệnh tx); i++) {
+        nếu (!vdb có lệnh giao dịch(lệnh tx[i])) { ném "transaction SQL scanner missed command"; };
+    };
+    lệnh bình thường = ["SELECT 'BEGIN'", "SELECT 'it''s COMMIT'", "-- rollback",
+                      "SELECT 'x;BEGIN';", "SELECT 1; -- commit", "SELECT rollback_col FROM t"];
+    lặp(i = 0; i < độ dài(lệnh bình thường); i++) {
+        nếu (vdb có lệnh giao dịch(lệnh bình thường[i])) { ném "transaction SQL scanner false positive"; };
+    };
+    nếu (vdb SQL theo database("DEMO_7", "SHOW TABLES;") != "USE DEMO_7;\nSHOW TABLES;") {
+        ném "session SQL batch prefix failed";
+    };
+    tenSai = ["", "123", "demo; DROP DATABASE DEMO", "bad name", "abc-d", "đề_mô", 42, []];
+    lặp(i = 0; i < độ dài(tenSai); i++) {
+        rejected = sai;
+        thử { vdb chuẩn hóa database(tenSai[i]); } bắt lỗi(e) { rejected = đúng; };
+        nếu (!rejected) { ném "invalid session database name was accepted"; };
+    };
+    kiểm tra chia khung("SHOW DATABASES;");
+    kiểm tra chia khung("SELECT 'Trà Thái Nguyên 🚀 中文';");
+    kiểm tra chia khung("SELECT 'a,b;{}[]';");
+
+    // A partial multi-byte UTF-8 code point is a valid transport buffer.
+    nửa trước = chuỗi từ byte máy ảo([240, 159]);
+    nửa sau = chuỗi từ byte máy ảo([154, 128]);
+    byte trước = chuỗi thành byte máy ảo(nửa trước);
+    byte sau = chuỗi thành byte máy ảo(nửa sau);
+    nếu (độ dài(byte trước) != 2 || độ dài(byte sau) != 2 ||
+        byte trước[0] != 240 || byte trước[1] != 159 ||
+        byte sau[0] != 154 || byte sau[1] != 128) {
+        ném "split UTF-8 code point corrupted";
+    };
+    thêm(byte trước, byte sau[0]);
+    thêm(byte trước, byte sau[1]);
+    nếu (chuỗi từ byte máy ảo(byte trước) != "🚀") { ném "split UTF-8 not reassembled"; };
+
+    // Two requests received together still have independent boundaries.
+    a = tạo khung({"id": 1, "type": "query", "sql": "SELECT 'Việt';"});
+    b = tạo khung({"id": 2, "type": "close"});
+    lặp(i = 0; i < độ dài(b); i++) { thêm(a, b[i]); };
+    đầu = đọc khung từ byte(a, 0);
+    cuối = đọc khung từ byte(a, đầu["next"]);
+    nếu (đầu["message"]["id"] != 1 || cuối["message"]["id"] != 2 ||
+        cuối["next"] != độ dài(a)) { ném "coalesced frames mismatch"; };
+
+    in "VDB V++ wire byte/UTF-8 roundtrip: PASS";
+};

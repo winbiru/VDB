@@ -1,9 +1,11 @@
+nhập ..driver.vdbc.Kết Nối VDBC;
 nhập gói.mạng.http.máy chủ.*;
 nhập gói.hệ thống.môi trường.đọc biến môi trường;
 nhập gói.hệ thống.tiến trình.chạy tiến trình;
 nhập gói.nhập xuất.tệp.đọc tệp;
 nhập gói.nhập xuất.tệp.ghi tệp;
 nhập gói.nhập xuất.tệp.đổi tên tệp;
+nhập gói.nhập xuất.thư mục.xóa đường dẫn;
 nhập gói.nhập xuất.đường dẫn.*;
 nhập gói.dữ liệu.json.json.json tạo;
 nhập gói.dữ liệu.json.json.json phân tích;
@@ -74,6 +76,75 @@ hàm cấu hình hợp lệ(cấu hình) {
     trả về đúng;
 };
 
+// Remote connections use the same native driver as V++ applications.
+hàm chạy từ xa(body, đường) {
+    nếu (đường != "/api/catalog" && đường != "/api/query") {
+        ném "Thao tác này chưa được hỗ trợ qua VDBC";
+    };
+    cấu hình = lấy từ điển(body, "remote", rỗng);
+    url = lấy từ điển(cấu hình, "url", "");
+    mật khẩu = lấy từ điển(cấu hình, "token", "");
+    timeout = lấy từ điển(cấu hình, "timeoutMs", 30000);
+    ca = lấy từ điển(cấu hình, "caFile", "");
+    nếu (loại của(timeout) != "số nguyên" || timeout < 1000 || timeout > 300000) {
+        ném "Timeout phải từ 1000 đến 300000 ms";
+    };
+    kết nối = rỗng;
+    thử {
+        kết nối = Kết Nối VDBC(url, mật khẩu, timeout, ca);
+        nếu (đường == "/api/catalog") {
+            kết nối.ping();
+            kết nối.đóng();
+            trả về {"ok": đúng};
+        };
+        sql = lấy từ điển(body, "sql", "");
+        db = lấy từ điển(body, "database", "");
+        nếu (loại của(sql) != "chuỗi" || độ dài(sql) == 0) { ném "SQL trống"; };
+        nếu (db != "") { kết nối.chọn database(db); };
+        kết quả = kết nối.truy vấn(sql);
+        kết nối.đóng();
+        trả về {"results": kết quả};
+    } bắt lỗi(e) {
+        nếu (kết nối != rỗng) { kết nối.đóng(); };
+        nếu (loại của(e) == "đối tượng") { ném e.thông điệp(); };
+        ném e;
+    };
+};
+
+// Isolate native transport failures from the HTTP server. The private request
+// file is removed before dialing, and never exposes credentials through argv.
+hàm chạy từ xa cách ly(body, đường, cli, state, token) {
+    tạm = state + "." + token + ".remote.tmp";
+    chương trình = đường dẫn nối(đường dẫn cha(cli), "build/vdb-studio");
+    thử {
+        ghi tệp(tạm, json tạo({"body": body, "path": đường}));
+        kết quả = chạy tiến trình(chương trình, [], {"VDB_STUDIO_REMOTE_REQUEST": tạm});
+        nếu (đường dẫn tồn tại(tạm)) { xóa đường dẫn(tạm); };
+        nếu (kết quả["mã thoát"] != 0) {
+            ném "VDBC: không thể kết nối hoặc xử lý yêu cầu từ xa (lỗi tiến trình driver). Kiểm tra hostname, port và TLS.";
+        };
+        phản hồi = json phân tích(kết quả["đầu ra"]);
+        nếu (lấy từ điển(phản hồi, "ok", sai) != đúng) {
+            ném lấy từ điển(phản hồi, "error", "VDBC: lỗi kết nối");
+        };
+        trả về phản hồi["result"];
+    } bắt lỗi(e) {
+        nếu (đường dẫn tồn tại(tạm)) { xóa đường dẫn(tạm); };
+        ném e;
+    };
+};
+
+hàm xử lý yêu cầu từ xa(tệp) {
+    thử {
+        yêu cầu = json phân tích(đọc tệp(tệp));
+        xóa đường dẫn(tệp);
+        kết quả = chạy từ xa(yêu cầu["body"], yêu cầu["path"]);
+        in json tạo({"ok": đúng, "result": kết quả});
+    } bắt lỗi(e) {
+        in json tạo({"ok": sai, "error": thành chuỗi(e)});
+    };
+};
+
 hàm xử lý(yêu cầu, cli, catalog, html, token, host, state) {
     nếu (yêu cầu http phần đầu(yêu cầu, "host") != host) {
         lỗi http(yêu cầu, 403, "Host không hợp lệ");
@@ -119,6 +190,10 @@ hàm xử lý(yêu cầu, cli, catalog, html, token, host, state) {
             ghi tệp(tạm, json tạo(cấu hình));
             đổi tên tệp(tạm, state);
             máy chủ http trả lời(yêu cầu, 200, json tạo({"ok": đúng}));
+            trả về;
+        };
+        nếu (lấy từ điển(body, "remote", rỗng) != rỗng) {
+            máy chủ http trả lời(yêu cầu, 200, json tạo(chạy từ xa cách ly(body, đường, cli, state, token)));
             trả về;
         };
         nếu (đường == "/api/catalog") {
@@ -173,6 +248,11 @@ hàm xử lý(yêu cầu, cli, catalog, html, token, host, state) {
 };
 
 hàm chính() {
+    yêu cầu từ xa = đọc biến môi trường("VDB_STUDIO_REMOTE_REQUEST", "");
+    nếu (yêu cầu từ xa != "") {
+        xử lý yêu cầu từ xa(yêu cầu từ xa);
+        trả về;
+    };
     cli = đọc biến môi trường("VDB_STUDIO_CLI", "");
     catalog = đọc biến môi trường("VDB_STUDIO_DB", "");
     html = đọc tệp(đọc biến môi trường("VDB_STUDIO_HTML", ""));

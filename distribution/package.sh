@@ -54,11 +54,12 @@ PLIST
         codesign --force --sign - "$app"
     done
 else
-    mkdir -p "$payload/build" "$payload/studio"
+    mkdir -p "$payload/build" "$payload/studio" "$payload/server"
     cp vdb VERSION "$payload/"
     touch "$payload/VDB_RELEASE"
-    cp build/vdb-engine build/vdb-studio "$payload/build/"
+    cp build/vdb-engine build/vdb-studio build/vdb-server "$payload/build/"
     cp studio/index.html studio/serve "$payload/studio/"
+    cp server/transaction.sh "$payload/server/"
 fi
 # Exclude extended attributes on macOS; no catalog or source cache enters the package.
 COPYFILE_DISABLE=1 tar -C "$work" -czf "$work/$name.tar.gz" "$name"

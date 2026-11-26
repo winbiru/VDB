@@ -1,4 +1,4 @@
-name: VDB CI / Release
+name: VDB and VDBC CI / Release
 
 on:
   push:
@@ -45,7 +45,7 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
           fi
-          for script in vdb studio/serve studio/launch-macos distribution/install.sh distribution/vdb-setup distribution/package.sh tests/distribution.sh; do
+          for script in vdb studio/serve studio/launch-macos distribution/install.sh distribution/vdb-setup distribution/package.sh distribution/package-vdbc.sh tests/distribution.sh tests/vdbc_distribution.sh; do
             sh -n "$script"
           done
       - name: Linux dependencies
@@ -53,6 +53,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang lld binutils cmake make python3 openssl coreutils util-linux
+      - name: OpenSSL for macOS TLS test identities
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew list --versions openssl@3 || brew install openssl@3
+          printf '%s/bin\n' "$(brew --prefix openssl@3)" >> "$GITHUB_PATH"
       - name: Fetch pinned V++ sources
         shell: bash
         run: |
@@ -87,24 +93,38 @@ jobs:
             printf 'VPP_AOT_VPP_OBJECT=%s/runtime.o\n' "$out"
             printf 'VPP_AOT_LINUX_OBJECT_DIR=%s/linux-objects\n' "$out"
             printf 'VPP_AOT_ASSEMBLER=%s\n' "$(command -v clang)"
-            printf 'VPP_NATIVE_ELF_LINK=1\nVPP_AOT_NATIVE_MACHO_LINK=0\nVPP_AOT_NATIVE_ARM64_OBJECT=0\n'
+            printf 'VPP_NATIVE_ELF_LINK=1\nVPP_AOT_NATIVE_MACHO_LINK=0\nVPP_AOT_NATIVE_ARM64_OBJECT=0\nVPP_AOT_LINUX_TLS=0\n'
           } >> "$GITHUB_ENV"
       - name: Build VDB and run regression tests
         shell: bash
         run: |
           "$VPP" --version
-          make VPP="$VPP" all build/vdb-studio
+          make VPP="$VPP" all build/vdb-studio build/vdb-server
           make VPP="$VPP" test
           make test-studio-state
           make VPP="$VPP" test-studio
+      - name: Run VDB server protocol tests
+        shell: bash
+        run: make VPP="$VPP" test-server
       - name: Package and test installation and update
         run: make VPP="$VPP" test-release
-      - uses: actions/upload-artifact@v4
+      - name: Upload VDB package
+        uses: actions/upload-artifact@v4
         with:
           name: vdb-${{ matrix.platform }}
           path: |
             dist/vdb-${{ matrix.platform }}.tar.gz
             dist/vdb-${{ matrix.platform }}.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Upload tested VDBC SDK
+        if: matrix.platform == 'linux-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vdbc-sdk
+          path: |
+            dist/vdbc-sdk.tar.gz
+            dist/vdbc-sdk.tar.gz.sha256
           if-no-files-found: error
 
   publish:
@@ -123,6 +143,10 @@ jobs:
           pattern: vdb-*
           merge-multiple: true
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdbc-sdk
+          path: dist
       - name: Verify release candidates
         shell: bash
         run: |
@@ -133,6 +157,9 @@ jobs:
             sha256sum --check "$asset.sha256"
             test "$(tar -xOzf "$asset" "vdb-$platform/payload/VERSION")" = "${GITHUB_REF_NAME#v}"
           done
+          sha256sum --check vdbc-sdk.tar.gz.sha256
+          test "$(tar -xOzf vdbc-sdk.tar.gz vdbc-sdk/VERSION)" = "${GITHUB_REF_NAME#v}"
+          test "$(tar -xOzf vdbc-sdk.tar.gz vdbc-sdk/VPP_REVISION)" = "$(cat ../distribution/VPP_REVISION)"
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,4 +168,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             dist/vdb-macos-arm64.tar.gz dist/vdb-macos-arm64.tar.gz.sha256 \
             dist/vdb-linux-x64.tar.gz dist/vdb-linux-x64.tar.gz.sha256 \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "VDB ${GITHUB_REF_NAME#v}"
+            dist/vdbc-sdk.tar.gz dist/vdbc-sdk.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "VDB & VDBC ${GITHUB_REF_NAME#v}"

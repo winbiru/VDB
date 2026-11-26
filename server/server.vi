@@ -1,0 +1,418 @@
+// VDB Wire Protocol v1. Development server. See server/PROTOCOL.md.
+// Uses the existing CLI to preserve catalog locking and atomic publication.
+nhập gói.mạng.ổ cắm.*;
+nhập gói.bảo mật.lắng nghe TLS.Bộ Lắng Nghe TLS VPP;
+nhập gói.bảo mật.chứng chỉ TLS.Chứng Chỉ TLS VPP;
+nhập gói.nhập xuất.tệp.đọc tệp;
+nhập gói.nhập xuất.tệp.đọc các byte tệp;
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.dữ liệu.json.json.json phân tích;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.hệ thống.tiến trình.chạy tiến trình;
+nhập gói.lõi.chuyển kiểu.*;
+nhập gói.lõi.toán học.làm tròn xuống;
+nhập gói.thời gian.đơn điệu.thời gian đơn điệu mili giây;
+nhập gói.văn bản.chuỗi.tách hằng văn bản;
+nhập gói.bộ sưu tập.từ điển.lấy từ điển;
+nhập gói.bộ sưu tập.từ điển.khóa từ điển;
+nhập session.vdb chuẩn hóa database;
+nhập session.vdb SQL theo database;
+nhập session.vdb gắn tham số;
+nhập session.vdb có lệnh giao dịch;
+
+hàm kích thước tối đa() { trả về 1048576; };
+
+// Frame = uint32 big-endian length + exactly that many UTF-8 JSON bytes.
+hàm mã hóa khung(nội dung) {
+    bytes = chuỗi thành byte máy ảo(nội dung);
+    n = độ dài(bytes);
+    nếu (n == 0 || n > kích thước tối đa()) { ném "Kích thước phản hồi vượt giới hạn"; };
+    kết quả = [làm tròn xuống(n / 16777216) % 256,
+               làm tròn xuống(n / 65536) % 256,
+               làm tròn xuống(n / 256) % 256, n % 256];
+    lặp(i = 0; i < n; i++) { thêm(kết quả, bytes[i]); };
+    trả về chuỗi từ byte máy ảo(kết quả);
+};
+
+// V++ represents booleans as numeric 1/0. Preserve the JSON boolean type
+// required by the wire protocol for the response envelope's top-level ok.
+hàm mã hóa phản hồi(nội dung) {
+    tên khóa = khóa từ điển(nội dung);
+    kết quả = "{";
+    lặp(i = 0; i < độ dài(tên khóa); i++) {
+        nếu (i > 0) { kết quả += ","; };
+        tên = tên khóa[i];
+        kết quả += json tạo(tên) + ":";
+        nếu (tên == "ok") {
+            nếu (nội dung[tên] == đúng) { kết quả += "true"; }
+            hoặc { kết quả += "false"; };
+        } hoặc {
+            kết quả += json tạo(nội dung[tên]);
+        };
+    };
+    trả về kết quả + "}";
+};
+
+// Both transports expose byte-preserving reads and writes to the wire layer.
+lớp Kênh VDB {
+    hàm công khai khởi tạo(mã, tls = rỗng) {
+        mình.mã = mã;
+        mình.tls = tls;
+    };
+    hàm công khai gửi(khung) {
+        nếu (mình.tls == rỗng) { đầu nối gửi(mình.mã, khung); trả về; };
+        bytes = chuỗi thành byte máy ảo(khung);
+        lặp(at = 0; at < độ dài(bytes); at = at + 16384) {
+            phần = [];
+            hết = at + 16384;
+            nếu (hết > độ dài(bytes)) { hết = độ dài(bytes); };
+            lặp(i = at; i < hết; i++) { thêm(phần, bytes[i]); };
+            mình.tls.gửi(phần);
+        };
+    };
+    hàm công khai nhận() {
+        nếu (mình.tls == rỗng) { trả về đầu nối nhận(mình.mã, 65536); };
+        trả về chuỗi từ byte máy ảo(mình.tls.nhận());
+    };
+    hàm công khai đóng() {
+        nếu (mình.tls != rỗng) { mình.tls.đóng(); }
+        hoặc { đầu nối đóng(mình.mã); };
+    };
+};
+
+hàm gửi json(mã, nội dung) {
+    mã.gửi(mã hóa khung(mã hóa phản hồi(nội dung)));
+};
+
+hàm gửi kết quả(mã, id, bản ghi) {
+    nội dung = mã hóa phản hồi({"id": id, "ok": đúng, "type": "result", "results": bản ghi});
+    nếu (độ dài(chuỗi thành byte máy ảo(nội dung)) > kích thước tối đa()) {
+        gửi json(mã, lỗi(id, "RESULT_TOO_LARGE", "Kết quả vượt giới hạn một khung"));
+    } hoặc {
+        mã.gửi(mã hóa khung(nội dung));
+    };
+};
+
+// Retain the exact transport bytes across partial reads, including split UTF-8.
+// A clean EOF before the next header ends the connection normally.
+hàm đọc khung(mã, đệm) {
+    bytes = chuỗi thành byte máy ảo(đệm);
+    khi (độ dài(bytes) < 4) {
+        phần = mã.nhận();
+        nếu (phần == "") {
+            nếu (độ dài(bytes) == 0) { trả về rỗng; };
+            ném "Thiếu header của khung";
+        };
+        thêm tất cả = chuỗi thành byte máy ảo(phần);
+        lặp(i = 0; i < độ dài(thêm tất cả); i++) { thêm(bytes, thêm tất cả[i]); };
+    };
+    n = bytes[0] * 16777216 + bytes[1] * 65536 + bytes[2] * 256 + bytes[3];
+    nếu (n == 0 || n > kích thước tối đa()) { ném "Kích thước khung không hợp lệ"; };
+    khi (độ dài(bytes) < n + 4) {
+        phần = mã.nhận();
+        nếu (phần == "") { ném "Khung bị ngắt giữa chừng"; };
+        thêm tất cả = chuỗi thành byte máy ảo(phần);
+        lặp(i = 0; i < độ dài(thêm tất cả); i++) { thêm(bytes, thêm tất cả[i]); };
+    };
+    thân = [];
+    còn lại = [];
+    lặp(i = 4; i < n + 4; i++) { thêm(thân, bytes[i]); };
+    lặp(i = n + 4; i < độ dài(bytes); i++) { thêm(còn lại, bytes[i]); };
+    trả về {"payload": chuỗi từ byte máy ảo(thân), "buffer": chuỗi từ byte máy ảo(còn lại)};
+};
+
+hàm lỗi(id, mã, tin) {
+    thông báo = thành chuỗi(tin);
+    nếu (độ dài(chuỗi thành byte máy ảo(thông báo)) > 8192) {
+        thông báo = "Thông báo lỗi vượt giới hạn hiển thị";
+    };
+    trả về {"id": id, "ok": sai, "error": {"code": mã, "sqlstate": "HY000", "message": thông báo}};
+};
+
+hàm truy vấn(cli, catalog, database, sql) {
+    nếu (loại của(sql) != "chuỗi") { ném "SQL trống"; };
+    nếu (độ dài(sql) == 0) { ném "SQL trống"; };
+    // CLI creates a fresh engine per request. Reapply session selection per batch.
+    kết quả = chạy tiến trình(cli, ["--db", catalog, "--existing", "-e",
+                              vdb SQL theo database(database, sql)], rỗng, 30000);
+    nếu (kết quả["mã thoát"] != 0) { ném kết quả["lỗi"]; };
+    nếu (độ dài(chuỗi thành byte máy ảo(kết quả["đầu ra"])) > kích thước tối đa()) {
+        ném "Kết quả vượt giới hạn một khung";
+    };
+    bản ghi = [];
+    dòng = tách hằng văn bản(kết quả["đầu ra"], "\n");
+    // The injected USE statement emits one result, which is internal to the session.
+    bỏ kết quả use = đúng;
+    lặp(i = 0; i < độ dài(dòng); i++) {
+        nếu (dòng[i] != "") {
+            nếu (bỏ kết quả use) { bỏ kết quả use = sai; }
+            hoặc { thêm(bản ghi, json phân tích(dòng[i])); };
+        };
+    };
+    trả về bản ghi;
+};
+
+// The helper owns the durable commit protocol and optimistic conflict check.
+hàm thao tác giao dịch(script, thao tác, catalog, stage = "") {
+    đối số = [script, thao tác, catalog];
+    nếu (stage != "") { thêm(đối số, stage); };
+    kết quả = chạy tiến trình("sh", đối số, rỗng, 30000);
+    nếu (kết quả["mã thoát"] != 0) {
+        nếu (thao tác == "commit" && kết quả["mã thoát"] == 3) {
+            ném "TRANSACTION_CONFLICT: catalog đã thay đổi trong phiên giao dịch";
+        };
+        ném "Thao tác giao dịch " + thao tác + " thất bại: " + kết quả["lỗi"];
+    };
+    trả về kết quả["đầu ra"];
+};
+
+hàm hủy giao dịch(script, catalog, stage) {
+    nếu (stage != "") {
+        thử { thao tác giao dịch(script, "rollback", catalog, stage); }
+        bắt lỗi(lỗi dọn) { in "VDB server rollback: " + thành chuỗi(lỗi dọn); };
+    };
+};
+
+hàm phiên mới() {
+    trả về {"authenticated": sai, "database": "DEFAULT", "stage": ""};
+};
+
+// Process exactly one request; both transports retain independent session state.
+hàm phục vụ khung(mã, khung, phiên, token, cli, catalog, script) {
+    id = 0;
+    kiểu = "";
+    mã lỗi = "INVALID_REQUEST";
+    thử {
+        yêu cầu = json phân tích(khung["payload"]);
+        nếu (loại của(yêu cầu) != "từ điển") { ném "Yêu cầu phải là JSON object"; };
+        id yêu cầu = lấy từ điển(yêu cầu, "id", rỗng);
+        nếu (loại của(id yêu cầu) != "số nguyên") {
+            ném "Request ID không hợp lệ";
+        };
+        nếu (id yêu cầu < 0) {
+            ném "Request ID không hợp lệ";
+        };
+        id = id yêu cầu;
+        kiểu = lấy từ điển(yêu cầu, "type", "");
+        nếu (loại của(kiểu) != "chuỗi") { ném "Request type không hợp lệ"; };
+        nếu (!phiên["authenticated"]) {
+            nếu (kiểu != "hello" || lấy từ điển(yêu cầu, "version", 0) != 1 ||
+                lấy từ điển(yêu cầu, "token", "") != token) {
+                gửi json(mã, lỗi(id, "HANDSHAKE_FAILED", "Phiên hoặc phiên bản giao thức không hợp lệ"));
+                trả về sai;
+            };
+            phiên["authenticated"] = đúng;
+            gửi json(mã, {"id": id, "ok": đúng, "type": "hello", "version": 1,
+                            "capabilities": ["query", "query_params", "multiple_results", "ping", "use_database", "transactions"],
+                            "max_frame_bytes": kích thước tối đa()});
+        } hoặc {
+            nếu (kiểu == "ping") {
+                gửi json(mã, {"id": id, "ok": đúng, "type": "pong"});
+            } hoặc nếu (kiểu == "begin") {
+                mã lỗi = "TRANSACTION_ERROR";
+                nếu (phiên["stage"] != "") { ném "Phiên đã có giao dịch đang mở"; };
+                dòng = tách hằng văn bản(thao tác giao dịch(script, "begin", catalog), "\n");
+                phiên["stage"] = dòng[0];
+                nếu (phiên["stage"] == "") { ném "Không tạo được catalog giao dịch"; };
+                gửi json(mã, {"id": id, "ok": đúng, "type": "transaction", "state": "active"});
+            } hoặc nếu (kiểu == "commit") {
+                mã lỗi = "TRANSACTION_ERROR";
+                nếu (phiên["stage"] == "") { ném "Không có giao dịch đang mở"; };
+                đang commit = phiên["stage"];
+                phiên["stage"] = "";
+                thử { thao tác giao dịch(script, "commit", catalog, đang commit); }
+                bắt lỗi(lỗi commit) {
+                    nếu (lỗi commit == "TRANSACTION_CONFLICT: catalog đã thay đổi trong phiên giao dịch") {
+                        mã lỗi = "TRANSACTION_CONFLICT";
+                    };
+                    ném lỗi commit;
+                };
+                gửi json(mã, {"id": id, "ok": đúng, "type": "transaction", "state": "committed"});
+            } hoặc nếu (kiểu == "rollback") {
+                mã lỗi = "TRANSACTION_ERROR";
+                nếu (phiên["stage"] == "") { ném "Không có giao dịch đang mở"; };
+                đang rollback = phiên["stage"];
+                phiên["stage"] = "";
+                thao tác giao dịch(script, "rollback", catalog, đang rollback);
+                gửi json(mã, {"id": id, "ok": đúng, "type": "transaction", "state": "rolled_back"});
+            } hoặc nếu (kiểu == "use_database") {
+                tên = vdb chuẩn hóa database(lấy từ điển(yêu cầu, "database", rỗng));
+                mã lỗi = "DATABASE_ERROR";
+                đích = catalog;
+                nếu (phiên["stage"] != "") { đích = phiên["stage"] + "/catalog.json"; };
+                // Validate existence using the same catalog-locking CLI as queries.
+                kiểm tra = chạy tiến trình(cli, ["--db", đích, "--existing", "-e",
+                                           "USE " + tên + ";"], rỗng, 30000);
+                nếu (kiểm tra["mã thoát"] != 0) { ném kiểm tra["lỗi"]; };
+                phiên["database"] = tên;
+                gửi json(mã, {"id": id, "ok": đúng, "type": "database", "database": phiên["database"]});
+            } hoặc nếu (kiểu == "query") {
+                sql = lấy từ điển(yêu cầu, "sql", "");
+                nếu (loại của(sql) != "chuỗi") {
+                    ném "SQL phải là chuỗi không rỗng";
+                };
+                nếu (độ dài(sql) == 0) {
+                    ném "SQL phải là chuỗi không rỗng";
+                };
+                params = lấy từ điển(yêu cầu, "params", []);
+                sql = vdb gắn tham số(sql, params);
+                mã lỗi = "QUERY_ERROR";
+                đích = catalog;
+                nếu (phiên["stage"] != "") {
+                    nếu (vdb có lệnh giao dịch(sql)) {
+                        ném "Trong giao dịch nhiều request, hãy dùng begin/commit/rollback của giao thức";
+                    };
+                    đích = phiên["stage"] + "/catalog.json";
+                };
+                ds = truy vấn(cli, đích, phiên["database"], sql);
+                gửi kết quả(mã, id, ds);
+            } hoặc nếu (kiểu == "close") {
+                gửi json(mã, {"id": id, "ok": đúng, "type": "close"});
+                trả về sai;
+            } hoặc {
+                gửi json(mã, lỗi(id, "UNKNOWN_REQUEST", "Loại yêu cầu không được hỗ trợ"));
+            };
+        };
+    } bắt lỗi(e) {
+        nếu (mã lỗi == "QUERY_ERROR" && e == "Kết quả vượt giới hạn một khung") {
+            mã lỗi = "RESULT_TOO_LARGE";
+        };
+        thử { gửi json(mã, lỗi(id, mã lỗi, e)); } bắt lỗi(lỗi gửi) {};
+        nếu (!phiên["authenticated"]) { trả về sai; };
+    };
+    trả về đúng;
+};
+
+hàm phục vụ(mã, token, cli, catalog, script) {
+    đệm = "";
+    phiên = phiên mới();
+    khi (đúng) {
+        thử {
+            khung = đọc khung(mã, đệm);
+            nếu (khung == rỗng) { thoát; };
+            đệm = khung["buffer"];
+            nếu (!phục vụ khung(mã, khung, phiên, token, cli, catalog, script)) { thoát; };
+        } bắt lỗi(e) { thoát; };
+    };
+    hủy giao dịch(script, catalog, phiên["stage"]);
+};
+
+// TCP sockets remain in the owning V++ runtime. Poll in short bounded slices
+// and keep incomplete frames across slices instead of blocking on one client.
+hàm tách khung tcp(bytes) {
+    nếu (độ dài(bytes) < 4) { trả về rỗng; };
+    n = bytes[0] * 16777216 + bytes[1] * 65536 + bytes[2] * 256 + bytes[3];
+    nếu (n == 0 || n > kích thước tối đa()) { ném "Kích thước khung không hợp lệ"; };
+    nếu (độ dài(bytes) < n + 4) { trả về rỗng; };
+    thân = [];
+    còn lại = [];
+    lặp(i = 4; i < n + 4; i++) { thêm(thân, bytes[i]); };
+    lặp(i = n + 4; i < độ dài(bytes); i++) { thêm(còn lại, bytes[i]); };
+    trả về {"payload": chuỗi từ byte máy ảo(thân), "buffer": còn lại};
+};
+
+hàm phục vụ tcp một bước(khách, token, cli, catalog, script, thời gian chờ khách) {
+    khung = tách khung tcp(khách["buffer"]);
+    nếu (khung == rỗng) {
+        phần = rỗng;
+        thử { phần = đầu nối nhận(khách["socket"], 8192); }
+        bắt lỗi(e) {
+            // Machine socket ABI reports receive timeout as an I/O exception.
+            trả về thời gian đơn điệu mili giây() - khách["activity"] < thời gian chờ khách;
+        };
+        nếu (phần == "") { trả về sai; };
+        bytes = khách["buffer"];
+        thêm bytes = chuỗi thành byte máy ảo(phần);
+        lặp(i = 0; i < độ dài(thêm bytes); i++) { thêm(bytes, thêm bytes[i]); };
+        khách["buffer"] = bytes;
+        khách["activity"] = thời gian đơn điệu mili giây();
+        khung = tách khung tcp(bytes);
+        nếu (khung == rỗng) { trả về đúng; };
+    };
+    khách["buffer"] = khung["buffer"];
+    // Keep the configured timeout for complete response writes.
+    đầu nối đặt thời gian chờ(khách["socket"], thời gian chờ khách);
+    tiếp tục phiên = phục vụ khung(khách["channel"], khung, khách["session"], token, cli, catalog, script);
+    khách["activity"] = thời gian đơn điệu mili giây();
+    nếu (tiếp tục phiên) { đầu nối đặt thời gian chờ(khách["socket"], 5); };
+    trả về tiếp tục phiên;
+};
+
+hàm phục vụ tcp(listener, token, cli, catalog, script, thời gian chờ khách) {
+    đầu nối đặt thời gian chờ(listener, 5);
+    khách hàng = [];
+    khi (đúng) {
+        nếu (độ dài(khách hàng) < 64) {
+            socket = rỗng;
+            thử { socket = đầu nối chấp nhận(listener, 5); } bắt lỗi(e) {};
+            nếu (socket != rỗng) {
+                thêm(khách hàng, {"socket": socket, "channel": Kênh VDB(socket),
+                    "session": phiên mới(), "buffer": [], "activity": thời gian đơn điệu mili giây()});
+            };
+        };
+        còn sống = [];
+        lặp(i = 0; i < độ dài(khách hàng); i++) {
+            khách = khách hàng[i];
+            tiếp tục phiên = sai;
+            thử { tiếp tục phiên = phục vụ tcp một bước(khách, token, cli, catalog, script, thời gian chờ khách); }
+            bắt lỗi(e) {};
+            nếu (tiếp tục phiên) { thêm(còn sống, khách); }
+            hoặc {
+                hủy giao dịch(script, catalog, khách["session"]["stage"]);
+                thử { đầu nối đóng(khách["socket"]); } bắt lỗi(e) {};
+            };
+        };
+        khách hàng = còn sống;
+    };
+};
+
+hàm chính() {
+    cli = đọc biến môi trường("VDB_SERVER_CLI", "");
+    catalog = đọc biến môi trường("VDB_SERVER_DB", "");
+    script = đọc biến môi trường("VDB_SERVER_TX", "");
+    token = đọc biến môi trường("VDB_SERVER_TOKEN", "");
+    cổng = thành số nguyên(đọc biến môi trường("VDB_SERVER_PORT", "8686"));
+    thời gian chờ khách = thành số nguyên(đọc biến môi trường("VDB_SERVER_CLIENT_TIMEOUT_MS", "30000"));
+    nếu (cli == "" || catalog == "" || script == "" || độ dài(token) < 32) { ném "Server phải chạy qua ./vdb server"; };
+    nếu (cổng < 1024 || cổng > 65535) { ném "Port ngoài phạm vi 1024..65535"; };
+    nếu (thời gian chờ khách < 1000 || thời gian chờ khách > 300000) {
+        ném "Client timeout ngoài phạm vi 1000..300000 ms";
+    };
+    cert = đọc biến môi trường("VDB_SERVER_TLS_CERT", "");
+    key = đọc biến môi trường("VDB_SERVER_TLS_KEY", "");
+    dùng tls = cert != "" || key != "";
+    listener = 0;
+    tls listener = rỗng;
+    nếu (dùng tls) {
+        nếu (cert == "" || key == "") { ném "TLS: certificate and private key required"; };
+        decoder = Chứng Chỉ TLS VPP();
+        seed = đọc các byte tệp(key);
+        nếu (độ dài(seed) != 32) { ném "TLS: Ed25519 seed must contain exactly 32 bytes"; };
+        tls listener = Bộ Lắng Nghe TLS VPP([decoder.đọc pem(đọc tệp(cert))], seed);
+        lặp(i = 0; i < độ dài(seed); i++) { seed[i] = 0; };
+        tls listener.mở(cổng, 32);
+        in "VDB TLS server ready port=" + thành chuỗi(cổng);
+    } hoặc {
+        listener = đầu nối giao vận tin cậy lắng nghe(cổng, 32);
+        in "VDB TCP server ready port=" + thành chuỗi(cổng);
+    };
+    thử {
+        nếu (!dùng tls) { phục vụ tcp(listener, token, cli, catalog, script, thời gian chờ khách); trả về; };
+        khi (đúng) {
+            khách = rỗng;
+            nếu (dùng tls) {
+                thử { khách = Kênh VDB(0, tls listener.chấp nhận(thời gian chờ khách)); }
+                bắt lỗi(e) { in "VDB TLS handshake: " + thành chuỗi(e); bỏ qua; };
+            } hoặc { khách = Kênh VDB(đầu nối chấp nhận(listener, thời gian chờ khách)); };
+            thử { phục vụ(khách, token, cli, catalog, script); }
+            bắt lỗi(e) { in "VDB server: " + thành chuỗi(e); };
+            thử { khách.đóng(); } bắt lỗi(lỗi đóng) {};
+        };
+    } bắt lỗi(e) {
+        thử {
+            nếu (dùng tls) { tls listener.đóng(); }
+            hoặc { đầu nối đóng(listener); };
+        } bắt lỗi(lỗi đóng listener) {};
+        ném e;
+    };
+};

@@ -1,0 +1,211 @@
+// VDB Native V++ Client, experimental Wire Protocol v1.
+// Supports TCP connect, ping, session database, query and transactions.
+// TLS uses the V++ TLS 1.3 client with explicitly configured trust anchors.
+nhập gói.mạng.ổ cắm.*;
+nhập gói.bảo mật.kết nối TLS.Kết Nối TLS VPP;
+nhập gói.bảo mật.chứng chỉ TLS.Chứng Chỉ TLS VPP;
+nhập gói.nhập xuất.tệp.đọc tệp;
+nhập gói.hệ thống.môi trường.đọc biến môi trường;
+nhập gói.dữ liệu.json.json.json tạo;
+nhập gói.dữ liệu.json.json.json phân tích;
+nhập gói.lõi.toán học.làm tròn xuống;
+nhập gói.lõi.chuyển kiểu.loại của;
+nhập gói.lõi.chuyển kiểu.thành chuỗi;
+nhập gói.bộ sưu tập.từ điển.lấy từ điển;
+
+hàm vdb kích thước khung tối đa() { trả về 1048576; };
+
+hàm vdb mã hóa khung(nội dung) {
+    thân = chuỗi thành byte máy ảo(json tạo(nội dung));
+    n = độ dài(thân);
+    nếu (n == 0 || n > vdb kích thước khung tối đa()) {
+        ném "VDB: kích thước yêu cầu vượt giới hạn 1 MiB";
+    };
+    byte = [làm tròn xuống(n / 16777216) % 256,
+            làm tròn xuống(n / 65536) % 256,
+            làm tròn xuống(n / 256) % 256, n % 256];
+    lặp(i = 0; i < n; i++) { thêm(byte, thân[i]); };
+    trả về chuỗi từ byte máy ảo(byte);
+};
+
+lớp công khai Kết Nối VDB {
+    hàm công khai khởi tạo(máy chủ, cổng, token, thời gian chờ = 30000, dùng tls = sai, tệp ca = "") {
+        nếu (loại của(token) != "chuỗi" || độ dài(token) < 32) {
+            ném "VDB: token phải có ít nhất 32 ký tự";
+        };
+        mình.mã = 0;
+        mình.tls = rỗng;
+        mình.đệm = [];
+        mình.id tiếp theo = 1;
+        nếu (dùng tls) {
+            nếu (tệp ca == "") { tệp ca = đọc biến môi trường("VDB_TLS_CA_FILE", ""); };
+            nếu (tệp ca == "") {
+                ném "VDB TLS_ERROR [08001]: VDB_TLS_CA_FILE hoặc tệp CA PEM bắt buộc";
+            };
+            thử {
+                bộ chứng chỉ = Chứng Chỉ TLS VPP();
+                ca = bộ chứng chỉ.đọc pem(đọc tệp(tệp ca));
+                mình.tls = Kết Nối TLS VPP();
+                mình.tls.mở(máy chủ, cổng, [ca], thời gian chờ);
+            } bắt lỗi(e) {
+                mình.đóng vận chuyển();
+                ném "VDB TLS_ERROR [08001]: " + thành chuỗi(e);
+            };
+        } hoặc {
+            mình.mã = đầu nối giao vận tin cậy mở(máy chủ, cổng, thời gian chờ);
+        };
+        thử {
+            xin chào = mình.gửi nhận({"type": "hello", "version": 1, "token": token});
+            nếu (lấy từ điển(xin chào, "type", "") != "hello" ||
+                lấy từ điển(xin chào, "version", 0) != 1) {
+                ném "VDB: phiên bản giao thức không tương thích";
+            };
+        } bắt lỗi(e) {
+            mình.đóng vận chuyển();
+            ném e;
+        };
+    };
+
+    hàm riêng tư đóng vận chuyển() {
+        nếu (mình.tls != rỗng) {
+            thử { mình.tls.đóng(); } bắt lỗi(e) {};
+            mình.tls = rỗng;
+        };
+        nếu (mình.mã != 0) {
+            thử { đầu nối đóng(mình.mã); } bắt lỗi(e) {};
+            mình.mã = 0;
+        };
+        mình.đệm = [];
+    };
+
+    // TLS returns whole decrypted records. Preserve surplus bytes for the next
+    // header/body read and retain partial UTF-8 sequences as raw bytes.
+    hàm riêng tư nhận đủ(n) {
+        byte = [];
+        khi (độ dài(byte) < n) {
+            phần = mình.đệm;
+            nếu (độ dài(phần) == 0) {
+                nếu (mình.tls != rỗng) { phần = mình.tls.nhận(); }
+                hoặc { phần = chuỗi thành byte máy ảo(đầu nối nhận(mình.mã, n - độ dài(byte))); };
+            };
+            nếu (độ dài(phần) == 0) { ném "VDB: kết nối đóng khi đang nhận khung"; };
+            lấy = n - độ dài(byte);
+            nếu (lấy > độ dài(phần)) { lấy = độ dài(phần); };
+            lặp(i = 0; i < lấy; i++) { thêm(byte, phần[i]); };
+            còn = [];
+            lặp(i = lấy; i < độ dài(phần); i++) { thêm(còn, phần[i]); };
+            mình.đệm = còn;
+        };
+        trả về byte;
+    };
+
+    hàm riêng tư đọc khung() {
+        đầu = mình.nhận đủ(4);
+        n = đầu[0] * 16777216 + đầu[1] * 65536 + đầu[2] * 256 + đầu[3];
+        nếu (n == 0 || n > vdb kích thước khung tối đa()) {
+            ném "VDB: kích thước phản hồi không hợp lệ";
+        };
+        trả về json phân tích(chuỗi từ byte máy ảo(mình.nhận đủ(n)));
+    };
+
+    hàm riêng tư gửi nhận(yêu cầu) {
+        nếu (mình.mã == 0 && mình.tls == rỗng) { ném "VDB: kết nối đã đóng"; };
+        id = mình.id tiếp theo;
+        mình.id tiếp theo = id + 1;
+        yêu cầu["id"] = id;
+        khung = vdb mã hóa khung(yêu cầu);
+        thử {
+            nếu (mình.tls != rỗng) {
+                // TLS API accepts at most 1 MiB per call, including the header.
+                bytes = chuỗi thành byte máy ảo(khung);
+                lặp(at = 0; at < độ dài(bytes); at = at + 16384) {
+                    phần = [];
+                    hết = at + 16384;
+                    nếu (hết > độ dài(bytes)) { hết = độ dài(bytes); };
+                    lặp(i = at; i < hết; i++) { thêm(phần, bytes[i]); };
+                    mình.tls.gửi(phần);
+                };
+            } hoặc { đầu nối gửi(mình.mã, khung); };
+            phản hồi = mình.đọc khung();
+        } bắt lỗi(e) {
+            mình.đóng vận chuyển();
+            ném e;
+        };
+        nếu (loại của(phản hồi) != "từ điển" ||
+            lấy từ điển(phản hồi, "id", -1) != id) {
+            ném "VDB: phản hồi có request ID không hợp lệ";
+        };
+        nếu (lấy từ điển(phản hồi, "ok", rỗng) == sai) {
+            lỗi = lấy từ điển(phản hồi, "error", {});
+            nếu (loại của(lỗi) != "từ điển") { ném "VDB: phản hồi lỗi không hợp lệ"; };
+            ném "VDB " + thành chuỗi(lấy từ điển(lỗi, "code", "UNKNOWN")) +
+                " [" + thành chuỗi(lấy từ điển(lỗi, "sqlstate", "HY000")) +
+                "]: " + thành chuỗi(lấy từ điển(lỗi, "message", ""));
+        };
+        nếu (lấy từ điển(phản hồi, "ok", rỗng) != đúng) {
+            ném "VDB: phản hồi thiếu trạng thái ok";
+        };
+        trả về phản hồi;
+    };
+
+    hàm công khai truy vấn(sql) {
+        trả về mình.truy vấn tham số(sql, []);
+    };
+
+    hàm công khai truy vấn tham số(sql, tham số) {
+        nếu (loại của(sql) != "chuỗi" || độ dài(sql) == 0) {
+            ném "VDB: SQL phải là chuỗi không rỗng";
+        };
+        nếu (loại của(tham số) != "danh sách") { ném "VDB: tham số phải là danh sách"; };
+        phản hồi = mình.gửi nhận({"type": "query", "sql": sql, "params": tham số});
+        nếu (lấy từ điển(phản hồi, "type", "") != "result" ||
+            loại của(lấy từ điển(phản hồi, "results", rỗng)) != "danh sách") {
+            ném "VDB: phản hồi truy vấn không hợp lệ";
+        };
+        trả về phản hồi["results"];
+    };
+
+    hàm công khai chọn database(tên) {
+        phản hồi = mình.gửi nhận({"type": "use_database", "database": tên});
+        nếu (lấy từ điển(phản hồi, "type", "") != "database" ||
+            loại của(lấy từ điển(phản hồi, "database", rỗng)) != "chuỗi") {
+            ném "VDB: phản hồi chọn database không hợp lệ";
+        };
+        trả về phản hồi["database"];
+    };
+
+    hàm riêng tư giao dịch(thao tác, trạng thái) {
+        phản hồi = mình.gửi nhận({"type": thao tác});
+        nếu (lấy từ điển(phản hồi, "type", "") != "transaction" ||
+            lấy từ điển(phản hồi, "state", "") != trạng thái) {
+            ném "VDB: phản hồi giao dịch không hợp lệ";
+        };
+        trả về đúng;
+    };
+
+    hàm công khai bắt đầu giao dịch() {
+        trả về mình.giao dịch("begin", "active");
+    };
+
+    hàm công khai xác nhận giao dịch() {
+        trả về mình.giao dịch("commit", "committed");
+    };
+
+    hàm công khai hoàn tác giao dịch() {
+        trả về mình.giao dịch("rollback", "rolled_back");
+    };
+
+    hàm công khai ping() {
+        phản hồi = mình.gửi nhận({"type": "ping"});
+        nếu (lấy từ điển(phản hồi, "type", "") != "pong") {
+            ném "VDB: phản hồi ping không hợp lệ";
+        };
+        trả về đúng;
+    };
+
+    hàm công khai đóng() {
+        nếu (mình.mã == 0 && mình.tls == rỗng) { trả về; };
+        thử { mình.gửi nhận({"type": "close"}); } bắt lỗi(lỗi đóng phiên) {};
+        mình.đóng vận chuyển();
+    };
+};

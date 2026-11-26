@@ -11,16 +11,16 @@ hàm băm byte(h, byte) {
 hàm băm giá trị(h, v) {
     nếu (v == rỗng) { trả về băm byte(h, 256); };
     kiểu = loại của(v);
-    nếu (kiểu == TYPE_STRING()) {
+    nếu (kiểu == TYPE_STRING) {
         h = băm byte(h, 257);
         s = v;
     } hoặc {
         h = băm byte(h, 258);
         // Chuẩn hóa INT và REAL về cùng double trước khi chuyển thành chuỗi.
         // Cả -0.0 và 0 đều dùng cùng biểu diễn.
-        nếu (v == 0) { s = TEXT_ZERO(); }
-        hoặc nếu (kiểu == TYPE_BOOLEAN()) { nếu (v) { s = TEXT_EMPTY() + (1 + 0.0); } hoặc { s = TEXT_ZERO(); }; }
-        hoặc { s = TEXT_EMPTY() + (v + 0.0); };
+        nếu (v == 0) { s = TEXT_ZERO; }
+        hoặc nếu (kiểu == TYPE_BOOLEAN) { nếu (v) { s = TEXT_EMPTY + (1 + 0.0); } hoặc { s = TEXT_ZERO; }; }
+        hoặc { s = TEXT_EMPTY + (v + 0.0); };
     };
     bytes = chuỗi thành byte máy ảo(s);
     lặp(i = 0; i < độ dài(bytes); i++) { h = băm byte(h, bytes[i]); };

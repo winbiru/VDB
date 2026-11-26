@@ -10,21 +10,21 @@ nhập gói.bộ sưu tập.từ điển.lấy từ điển;
 // Each edge connects a previously bound table to a newly bound table.
 // [parent, child, parent column, child column, estimated matching pairs].
 hàm cạnh nối(bảng, nối, kíchThước, lọcNguồn) {
-    đầu = [0]; tổng = độ dài(bảng[0][KEY_COLUMNS()]);
+    đầu = [0]; tổng = độ dài(bảng[0][KEY_COLUMNS]);
     ds = [];
     lặp(i = 0; i < độ dài(nối); i++) {
         p = nối[i];
-        nếu (p[KEY_KIND()] != SQL_INNER()) { trả về []; };
-        a = p[KEY_LEFT_INDEX()]; cha = độ dài(đầu) - 1;
+        nếu (p[KEY_KIND] != SQL_INNER) { trả về []; };
+        a = p[KEY_LEFT_INDEX]; cha = độ dài(đầu) - 1;
         khi (a < đầu[cha]) { cha--; };
-        trái = a - đầu[cha]; phải = p[KEY_RIGHT_INDEX()];
+        trái = a - đầu[cha]; phải = p[KEY_RIGHT_INDEX];
         lọcA = []; lọcB = [];
         nếu (độ dài(lọcNguồn) > 0) { lọcA = lọcNguồn[cha][0]; lọcB = lọcNguồn[i + 1][0]; };
         phânBố = ước lượng cạnh lọc(bảng[cha], trái, bảng[i + 1], phải, lọcA, lọcB, kíchThước[cha], kíchThước[i + 1]);
         nếu (độ dài(phânBố) == 0) { trả về []; };
         số = phânBố[0];
         thêm(ds, [cha, i + 1, trái, phải, số]);
-        thêm(đầu, tổng); tổng = tổng + độ dài(bảng[i + 1][KEY_COLUMNS()]);
+        thêm(đầu, tổng); tổng = tổng + độ dài(bảng[i + 1][KEY_COLUMNS]);
     };
     trả về ds;
 };
@@ -34,7 +34,7 @@ hàm cạnh nối(bảng, nối, kíchThước, lọcNguồn) {
 hàm phương án nối(bảng, cạnh, gốc, thamLam, kíchThước, dùngIndex) {
     n = độ dài(bảng); vị = []; thứTự = [gốc]; kếHoạch = []; tỷLệ = []; kiểuKhóa = [];
     lặp(i = 0; i < n; i++) { thêm(vị, -1); };
-    vị[gốc] = 0; rộng = độ dài(bảng[gốc][KEY_COLUMNS()]) + 1;
+    vị[gốc] = 0; rộng = độ dài(bảng[gốc][KEY_COLUMNS]) + 1;
     số = kíchThước[gốc] + 0.0; chiPhí = số;
     lặp(k = 1; k < n; k++) {
         tốt = rỗng; giáTốt = 0.0; đích = -1; suấtTốt = 0.0; kiểuTốt = rỗng;
@@ -49,18 +49,18 @@ hàm phương án nối(bảng, cạnh, gốc, thamLam, kíchThước, dùngInde
             nếu (suất > sốPhải) { suất = sốPhải + 0.0; };
             ra = số * suất;
             nếu (ra > 1000000000000.0) { ra = 1000000000000.0; };
-            kiểu = bảng[a][KEY_COLUMNS()][x][KEY_TYPE()];
-            p = kế hoạch join theo kích thước(SQL_INNER(), vị[a] + x, y, độ dài(bảng[b][KEY_COLUMNS()]) + 1, số, bảng[b], kiểu, [ra, ra], sốPhải, dùngIndex[b]);
-            p[KEY_OUTPUT_ESTIMATE()] = ra;
-            giá = p[KEY_COST()] + ra;
+            kiểu = bảng[a][KEY_COLUMNS][x][KEY_TYPE];
+            p = kế hoạch join theo kích thước(SQL_INNER, vị[a] + x, y, độ dài(bảng[b][KEY_COLUMNS]) + 1, số, bảng[b], kiểu, [ra, ra], sốPhải, dùngIndex[b]);
+            p[KEY_OUTPUT_ESTIMATE] = ra;
+            giá = p[KEY_COST] + ra;
             nếu (đích < 0 || giá < giáTốt) {
                 tốt = p; giáTốt = giá; đích = b; suấtTốt = suất; kiểuTốt = kiểu;
             };
         };
         nếu (đích < 0) { trả về []; };
         thêm(thứTự, đích); thêm(kếHoạch, tốt); thêm(tỷLệ, suấtTốt); thêm(kiểuKhóa, kiểuTốt);
-        vị[đích] = rộng; rộng = rộng + độ dài(bảng[đích][KEY_COLUMNS()]) + 1;
-        số = tốt[KEY_OUTPUT_ESTIMATE()]; chiPhí = chiPhí + giáTốt;
+        vị[đích] = rộng; rộng = rộng + độ dài(bảng[đích][KEY_COLUMNS]) + 1;
+        số = tốt[KEY_OUTPUT_ESTIMATE]; chiPhí = chiPhí + giáTốt;
     };
     trả về [thứTự, kếHoạch, chiPhí, tỷLệ, kiểuKhóa, vị];
 };
@@ -72,8 +72,8 @@ hàm công khai chọn thứ tự nối(bảng, nối, lọcNguồn) {
     nếu (n < 3 || n > 8) { trả về []; };
     tổng = 0.0; kíchThước = []; dùngIndex = [];
     lặp(i = 0; i < n; i++) {
-        nếu (lấy từ điển(bảng[i], KEY_QUERY(), rỗng) != rỗng) { trả về []; };
-        số = độ dài(bảng[i][KEY_ROWS()]); indexĐược = đúng;
+        nếu (lấy từ điển(bảng[i], KEY_QUERY, rỗng) != rỗng) { trả về []; };
+        số = độ dài(bảng[i][KEY_ROWS]); indexĐược = đúng;
         nếu (độ dài(lọcNguồn) > 0) {
             p = lọcNguồn[i];
             nếu (độ dài(p[0]) > 0) {
@@ -96,7 +96,7 @@ hàm công khai chọn thứ tự nối(bảng, nối, lọcNguồn) {
         khác = sai;
         lặp(j = 0; j < n; j++) { nếu (p[0][j] != j) { khác = đúng; }; };
         nếu (!khác) { bỏ qua; };
-        ra = p[1][n - 2][KEY_OUTPUT_ESTIMATE()]; lượt = 0; rộng = 1.0;
+        ra = p[1][n - 2][KEY_OUTPUT_ESTIMATE]; lượt = 0; rộng = 1.0;
         khi (rộng < ra) { rộng = rộng * 2; lượt++; };
         giá = p[2] + tổng + ra * (lượt + 1);
         nếu (giá < giáTốt) { tốt = p; giáTốt = giá; };
@@ -114,28 +114,28 @@ hàm đánh số hàng(hàng) {
 // including duplicates, so LIMIT, stable sorting and aggregates retain behavior.
 hàm công khai chạy thứ tự nối(bảng, phươngÁn, cóLọc) {
     thứTự = phươngÁn[0]; kếHoạch = phươngÁn[1]; vị = phươngÁn[5];
-    hàng = đánh số hàng(bảng[thứTự[0]][KEY_ROWS()]);
+    hàng = đánh số hàng(bảng[thứTự[0]][KEY_ROWS]);
     lặp(i = 0; i < độ dài(kếHoạch); i++) {
         p = kếHoạch[i]; phải = bảng[thứTự[i + 1]];
         nếu (i > 0 || cóLọc) {
             khớp = độ dài(hàng) * phươngÁn[3][i];
-            p = kế hoạch join(SQL_INNER(), p[KEY_LEFT_INDEX()], p[KEY_RIGHT_INDEX()], p[KEY_RIGHT_WIDTH()], độ dài(hàng), phải, phươngÁn[4][i], [khớp, khớp]);
+            p = kế hoạch join(SQL_INNER, p[KEY_LEFT_INDEX], p[KEY_RIGHT_INDEX], p[KEY_RIGHT_WIDTH], độ dài(hàng), phải, phươngÁn[4][i], [khớp, khớp]);
         };
-        hàng = thực thi thuật toán(p, bản ghi dữ liệu nối(hàng, đánh số hàng(phải[KEY_ROWS()])));
+        hàng = thực thi thuật toán(p, bản ghi dữ liệu nối(hàng, đánh số hàng(phải[KEY_ROWS])));
     };
     ds = []; sắp = []; n = độ dài(bảng);
     lặp(i = 0; i < n; i++) { thêm(sắp, [đúng, sai]); };
     lặp(i = 0; i < độ dài(hàng); i++) {
         dòng = []; khóa = [];
         lặp(j = 0; j < n; j++) {
-            rộng = độ dài(bảng[j][KEY_COLUMNS()]);
+            rộng = độ dài(bảng[j][KEY_COLUMNS]);
             lặp(k = 0; k < rộng; k++) { thêm(dòng, hàng[i][vị[j] + k]); };
             thêm(khóa, hàng[i][vị[j] + rộng]);
         };
         thêm(ds, bản ghi hàng kết quả(dòng, khóa));
     };
-    ds = thực thi thuật toán(bản ghi thuật toán(ALGO_MERGE_SORT()), bản ghi dữ liệu sắp xếp(ds, sắp));
+    ds = thực thi thuật toán(bản ghi thuật toán(ALGO_MERGE_SORT), bản ghi dữ liệu sắp xếp(ds, sắp));
     kq = [];
-    lặp(i = 0; i < độ dài(ds); i++) { thêm(kq, ds[i][KEY_ROW()]); };
+    lặp(i = 0; i < độ dài(ds); i++) { thêm(kq, ds[i][KEY_ROW]); };
     trả về kq;
 };
